@@ -1,0 +1,15 @@
+# Secrets: never commit (this repo is public)
+.env
+.env.*
+key.txt
+
+# Claude Code local approvals ("don't ask again")
+.claude/settings.local.json
+
+# Generated
+.venv/
+web/node_modules/
+web/dist/
+__pycache__/
+*.pyc
+.pytest_cache/

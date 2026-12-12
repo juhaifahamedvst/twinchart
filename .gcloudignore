@@ -1,0 +1,21 @@
+# What `gcloud run deploy --source .` must NOT upload.
+# Check before every first deploy: gcloud meta list-files-for-upload  (no .env!)
+.gcloudignore
+.git
+.gitignore
+
+# Secrets
+.env
+.env.*
+key.txt
+
+# Claude Code local approvals
+.claude/settings.local.json
+
+# Generated (rebuilt inside the Docker image)
+.venv/
+web/node_modules/
+web/dist/
+__pycache__/
+*.pyc
+.pytest_cache/
