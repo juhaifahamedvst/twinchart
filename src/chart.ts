@@ -50,7 +50,6 @@ class TwinChart implements Chart {
   #theme: Theme;
   #subs: Subs = { crosshair: new Set(), rangeChange: new Set(), timeframe: new Set() };
   #lastRange = '';
-  #lastCross: number | null = null;
 
   constructor(container: HTMLElement, opts: ChartOptions) {
     this.#model = new ChartModel(opts);
@@ -96,10 +95,8 @@ class TwinChart implements Chart {
     const key = r ? `${r.from}:${r.to}` : '';
     if (r && key !== this.#lastRange) for (const cb of this.#subs.rangeChange) cb(r);
     this.#lastRange = key;
-    const c = m.crosshairInfo();
-    const ct = c ? c.time : null;
-    if (ct !== this.#lastCross) for (const cb of this.#subs.crosshair) cb(c);
-    this.#lastCross = ct;
+    const c = m.crosshairChange();
+    if (c !== undefined) for (const cb of this.#subs.crosshair) cb(c);
   }
 
   #data<R>(fn: (m: ChartModel) => R, fallback: R): R {

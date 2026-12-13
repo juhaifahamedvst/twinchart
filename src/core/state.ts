@@ -33,6 +33,8 @@ export class ChartModel {
   #axisW = DEFAULT_AXIS_W;
   #range: PriceRange | null = null;
   #cross: { x: number; y: number } | null = null;
+  /** What crosshairChange() last reported. */
+  #crossKey = '';
   /**
    * The exact place a timeframe switch started from, so 1m → 1h → 1m comes back to the same minute, not to the start
    * of the hour (D76). Valid only while `vp` is still the current viewport object: any pan, zoom, Fit or Live replaces it.
@@ -226,6 +228,18 @@ export class ChartModel {
     const i = Math.min(n - 1, Math.max(0, Math.round(ts.xToIndex(this.#vp, n, this.plotW, c.x))));
     const bar = barView(s, i);
     return bar ? { time: bar.time, bar } : null;
+  }
+
+  /**
+   * crosshairInfo() when it differs from the last call, else undefined. The bar's values count, not only its time: a
+   * mouse resting on the forming candle must see every tick (D86).
+   */
+  crosshairChange(): { time: number; bar?: BarView } | null | undefined {
+    const c = this.crosshairInfo();
+    const key = c ? JSON.stringify(c) : '';
+    if (key === this.#crossKey) return undefined;
+    this.#crossKey = key;
+    return c;
   }
 
   visibleTimeRange(): { from: number; to: number } | null {

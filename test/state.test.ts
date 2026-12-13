@@ -207,3 +207,24 @@ test('getState is plain JSON: visible range, OHLC summary, gaps, counters', () =
   assert.equal(s.counters.duplicates, 1);
   assert.ok(s.ohlc!.high >= s.ohlc!.low);
 });
+
+test('crosshairChange: a tick on the hovered bar is a change, the same bar again is not (D86)', () => {
+  const m = sized();
+  const last = T0 + 1999 * M;
+  assert.equal(m.crosshairChange(), undefined, 'no crosshair yet: nothing to report');
+  m.setCrosshair(xOf(m, last), 100);
+  const first = m.crosshairChange();
+  assert.equal(first?.time, last);
+  assert.equal(m.crosshairChange(), undefined, 'a redraw without new data');
+  m.setCrosshair(xOf(m, last) + 1, 120);
+  assert.equal(m.crosshairChange(), undefined, 'the mouse moved inside the same bar');
+  m.pushTick({ time: last + 5, price: 500, seq: 1 }); // the mouse rests on the forming candle
+  assert.equal(m.crosshairChange()?.bar?.close, 500, 'the readout of the app must follow');
+  m.setHistory(history(2000, T0, 7)); // another symbol, the same minute under the mouse
+  const other = m.crosshairChange();
+  assert.equal(other?.time, last);
+  assert.notEqual(other?.bar?.close, 500);
+  m.clearCrosshair();
+  assert.equal(m.crosshairChange(), null);
+  assert.equal(m.crosshairChange(), undefined, 'null only once');
+});
