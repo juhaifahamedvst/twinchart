@@ -144,7 +144,7 @@ Every number here was measured; how is in the last column.
 | Runtime dependencies | 0 | `npm ls --omit=dev` is empty |
 | Chart bundle (IIFE) | 66.6 KB raw · 17.6 KB gzip · 12.3 KB minified + gzip | `wc -c`, `gzip -9`, `esbuild --minify` (13 Dec 15:21) |
 | Feed adapter (IIFE) | 15.4 KB raw · 4.4 KB gzip · 2.9 KB minified + gzip | same |
-| Tests | 83 node + 16 pytest, all pass | `npm test`, `uv run --directory server pytest -q` |
+| Tests | 84 node + 16 pytest, all pass | `npm test`, `uv run --directory server pytest -q` |
 | First load on prod | 5,000 one-minute bars in 1,617 ms cold (server cache empty, so it includes the Twelve Data REST call) · 214 ms warm (server cache) | the feed's `history` event (fetch + parse + `setHistory`), Chrome, 13 Dec 15:25 (ETH/USD cold, BTC/USD warm) |
 | Timeframe switch, 20,000–25,000 bars | 1m→5m 3.2 ms · →1h 1.3 ms · →1m 1.6 ms · →15m 2.0 ms · →1m 0.8 ms | the `timeframe` event: `performance.now()` around the switch + a synchronous paint; prod, Chrome, 13 Dec 15:26, older pages loaded by panning left with the keyboard |
 | Create/destroy | 100× → every `debugStats()` count 0 | the demo's "100× create/destroy" button |

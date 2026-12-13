@@ -1,10 +1,11 @@
 # STATE (update at every checkpoint, then commit, then /clear)
 
-- **Now:** 15:29 · **Z work done + pushed to the public GitHub repo** (D69) → freeze 18:15 → 19:12 video (see Next)
+- **Now:** 15:59 · **freeze-window loop running** (see "Freeze-window loop" below): bug D70 fixed + deployed
+  (revision `twinchart-00008-zx9`) → keep looping until 18:15 → 19:12 checks + video
   · prod URL: https://twinchart-817307216482.me-central1.run.app
 - **Decoded by:** the coach window (Hackathon-Prep), 12:15–12:45. `/hackday` was NOT used (its template assumes
   Lightweight Charts + MCP, which the task bans/doesn't ask for).
-- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D69) · PORTING.md · `examples/` · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
+- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D70) · PORTING.md · `examples/` · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
 
 - **13:30:** outside review applied (D30–D33): `seenSeq` ring, `prependHistory` + `setOptions`, volume NaN/null,
   client-side-only chaos, canvas zeroing + pointer capture. **Start K now.**
@@ -114,18 +115,46 @@
 - Before the push: 83 node + 16 pytest pass. Prod `/health` live, 5 symbols subscribed; `/demo/` and the 3
   `/examples/` pages 200.
 
+## Freeze-window loop (until 18:15) — after `/clear` + "read STATE.md", run this
+**Rule:** only bug fixes, each with a test; no features. Bug = reproduce → shrink → failing test → fix → mutation
+check → `npm test` → commit → `git push origin main` (public) → deploy → verify in prod → log it below.
+1. **Local:** `npm test` (84) · `npm run typecheck` · `npm run typecheck:examples` · `npm run build` ·
+   `uv run pytest -q` in `server/` (16). All must be green.
+2. **Prod:** `/health` live + 5 symbols subscribed · `/demo/` + `/examples/*` 200.
+3. **Chrome on prod demo** (the footer refreshes every 500 ms: wait ~0.7 s before reading it): drag, wheel, keys
+   ←/−/End (click the chart first) · tf 1m→5m→15m→1h→1m · Ghost button · Chaos: Drop, Duplicate, Too late,
+   Reorder 5, Gap (~2 min), Late (70 s) · all 5 symbols · 100× create/destroy → all 0 · each example `destroy()` →
+   all 0 · console errors 0 · SOL/USD left open ~5 min → no hatched gap stays at the live edge.
+4. Deploy = CLAUDE.md command (+ `--update-env-vars FEED=twelvedata`); first: no local server on 8077–8079 and
+   `gcloud meta list-files-for-upload` has no `.env`.
+
+**Sweep 1 (15:30–15:59) [V]:** read all of `src/`, `server/app.py`, demo, examples.
+- **Bug fixed (D70, commit `9003450`, revision `twinchart-00008-zx9`):** gaps later in the session never filled
+  (the feed adapter backfilled only twice per history load). Reproduced on prod before the fix: SOL/USD gap at 11:47
+  UTC, REST had the bar by 11:50, chart still hatched, backfills stuck at 2. After the fix [V 11:57 UTC]: SOL tick
+  after a quiet minute → backfill at 11:57:03 → `gaps in view 0`. BTC: no call for back-to-back minutes (request log
+  11:52:52, 11:53:32 + retry 11:53:47, then none until the Gap chaos). Test "skips minutes" + 2 mutations caught.
+- **Checked, not a bug:** drag released outside the iframe (Chrome real mouse: hovering after release does not pan,
+  pointer capture works) · volume text (prod has no fractional volumes) · console errors 0.
+- **Prod sweep after deploy [V 11:52–11:59 UTC]:** tf switch 1.1–1.8 ms; keys work; Drop → reconnect 1, replayed 1;
+  Duplicate → `duplicate`; Too late → `late-dropped`; Reorder 5 → 5× `applied`; Gap → hatched → 3 REST retries →
+  filled 11:55:49; Late → `late-fixed`; 5 symbols 5,000 bars in 0.9–1.5 s; ETH seam gap closed at 35 s; 100×
+  create/destroy → all 0; script-tag + ESM examples destroy → all 0, canvases 2 → 0.
+- 84 node + 16 pytest; typecheck 0; examples typecheck 0; build OK (IIFE 66.6 KB, feed IIFE 15.5 KB).
+
 ## Next (in order)
-6. **Until the 18:15 freeze:** nothing required is left. Only small, tested fixes; no new features. For each fix:
-   `npm test` → commit → `git push origin main` (the repo is public now).
-7. ~~Publish~~ done at 15:29 (above). At 19:12 just re-check: `git status -sb` in sync, prod `/health` live.
-8. **Video hygiene (19:12):** never show `.env` or the host email; close the Gmail/Slack/Secret Manager tabs; `cls` (or
-   a fresh terminal) before recording.
+6. **Until 18:15:** run the loop above (one sweep per `/clear`). Log each sweep here.
+7. ~~Publish~~ done at 15:29 (D69).
+8. **19:12 checks:** `git status -sb` → `## main...origin/main` (in sync) · `gh repo view juhaifahamedvst/twinchart
+   --json visibility,defaultBranchRef` → PUBLIC + latest commit · prod `/health` → live, 5 symbols subscribed.
+9. **Video hygiene (19:12):** never show `.env` or the host email; close the Gmail / Slack / Secret Manager tabs;
+   `cls` (or a fresh terminal) before recording.
 
 ## Decisions log
-D1–D69 in DECISIONS.md. Add new ones as they happen.
+D1–D70 in DECISIONS.md. Add new ones as they happen.
 
 ## Open bugs
-- none yet
+- none (D70 fixed and verified in prod)
 
 ## Host answers (Slack / email)
 - **Feed key: the hosts gave a personal API key** (email from the host, 13 Dec; "just for you, don't share it").
