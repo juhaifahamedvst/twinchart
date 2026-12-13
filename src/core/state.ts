@@ -33,6 +33,11 @@ export class ChartModel {
   #axisW = DEFAULT_AXIS_W;
   #range: PriceRange | null = null;
   #cross: { x: number; y: number } | null = null;
+  /**
+   * The exact place a timeframe switch started from, so 1m → 1h → 1m comes back to the same minute, not to the start
+   * of the hour (D76). Valid only while `vp` is still the current viewport object: any pan, zoom, Fit or Live replaces it.
+   */
+  #place: { time: number; fromRight: number; crossX: number | undefined; vp: Viewport } | null = null;
   #feed: FeedStatus = { state: 'connecting' };
   /** Set once the app calls setFeedStatus: no badge before that (D60). */
   #feedSet = false;
@@ -72,6 +77,7 @@ export class ChartModel {
 
   setHistory(bars: readonly BarInput[]): void {
     this.#keepView(() => this.#store.setHistory(bars));
+    this.#place = null;
     this.#lastArrival = null; // the last tick belonged to the replaced data (a symbol switch, a resync)
   }
   prependHistory(bars: readonly BarInput[]): void {
@@ -86,22 +92,39 @@ export class ChartModel {
 
   #keepView<R>(mutate: () => R): R {
     const pw = this.plotW;
-    const a = ts.isLive(this.#vp) ? null : ts.captureAnchor(this.#vp, this.series, pw, pw);
+    const before = this.series;
+    const last = before.length > 0 ? before.time[before.length - 1]! : null;
+    const a = ts.isLive(this.#vp) ? null : ts.captureAnchor(this.#vp, before, pw, pw);
     const r = mutate();
     const s = this.series;
-    this.#vp = a ? ts.restoreAnchor(this.#vp, s, pw, a) : ts.clampViewport(this.#vp, s.length, pw);
+    this.#moveView(a ? ts.restoreAnchor(this.#vp, s, pw, a) : ts.clampViewport(this.#vp, s.length, pw));
+    // The view followed a new bar at the live edge: that is the place now.
+    if (!a && (s.length === 0 || s.time[s.length - 1] !== last)) this.#place = null;
     return r;
+  }
+
+  /** A viewport change that is not the user's (data, size, axis width): the remembered place stays valid. */
+  #moveView(vp: Viewport): void {
+    if (this.#place?.vp === this.#vp) this.#place.vp = vp;
+    this.#vp = vp;
   }
 
   setTimeframe(tf: Timeframe): boolean {
     if (!isTimeframe(tf) || tf === this.#tf) return false;
     const pw = this.plotW;
-    const x = this.#cross ? this.#cross.x : pw;
-    const a = ts.isLive(this.#vp) ? null : ts.captureAnchor(this.#vp, this.series, pw, x);
+    const crossX = this.#cross?.x;
+    const p = this.#place;
+    const a =
+      p && p.vp === this.#vp && p.crossX === crossX
+        ? { time: p.time, x: pw - p.fromRight } // nothing moved since the last switch: the same place, to the minute
+        : ts.isLive(this.#vp)
+          ? null
+          : ts.captureAnchor(this.#vp, this.series, pw, crossX ?? pw);
     this.#tf = tf;
     this.#range = null;
     const s = this.series;
     this.#vp = a ? ts.restoreAnchor(this.#vp, s, pw, a) : ts.clampViewport(this.#vp, s.length, pw);
+    this.#place = a ? { time: a.time, fromRight: pw - a.x, crossX, vp: this.#vp } : null;
     return true;
   }
 
@@ -135,7 +158,7 @@ export class ChartModel {
   setSize(w: number, h: number): void {
     this.#w = Number.isFinite(w) && w > 0 ? w : 0;
     this.#h = Number.isFinite(h) && h > 0 ? h : 0;
-    this.#vp = ts.clampViewport(this.#vp, this.series.length, this.plotW);
+    this.#moveView(ts.clampViewport(this.#vp, this.series.length, this.plotW));
   }
   panBy(dx: number): void {
     this.#vp = ts.panBy(this.#vp, this.series.length, this.plotW, dx);
@@ -184,7 +207,7 @@ export class ChartModel {
     if (out.axisW !== this.#axisW) {
       // The price labels need a different axis width: lay out once more with it (D21 hysteresis keeps this rare).
       this.#axisW = out.axisW;
-      this.#vp = ts.clampViewport(this.#vp, input.series.length, this.plotW);
+      this.#moveView(ts.clampViewport(this.#vp, input.series.length, this.plotW));
       out = buildFrame({ ...input, vp: this.#vp, axisW: this.#axisW });
     }
     this.#range = out.range;

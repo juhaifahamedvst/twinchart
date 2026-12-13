@@ -74,6 +74,61 @@ test('a timeframe switch keeps the right-edge time; live stays live (rule 8)', (
   assert.equal(m.setTimeframe(900), false, 'same tf: no-op');
 });
 
+test('switching the timeframe and back returns to the same candles (rule 8, D76)', () => {
+  // From a few bars back to far back, at odd minutes.
+  for (const dx of [80, 400, 3000, 3208, 5000]) {
+    for (const route of [[3600, 60], [300, 60], [300, 900, 3600, 60], [3600, 300, 60]] as const) {
+      const m = sized(5000);
+      m.frame(T0);
+      m.panBy(dx);
+      assert.equal(m.getState().atLiveEdge, false);
+      const t = m.getState().visible!.to - 5 * M;
+      const x = xOf(m, t);
+      let seq = 0;
+      for (const tf of route) {
+        m.setTimeframe(tf);
+        m.frame(T0); // a paint may change the axis width
+        m.pushTick({ time: T0 + 4999 * M + 1, price: 100, seq: ++seq }); // live ticks keep coming
+      }
+      m.prependHistory(history(300, T0 - 300 * M, 2)); // and older pages
+      assert.ok(Math.abs(xOf(m, t) - x) < 1e-6, `dx=${dx} via ${route.join(',')}: moved ${(xOf(m, t) - x) / 8} bars`);
+    }
+  }
+});
+
+test('after a pan, a zoom or Live on the other timeframe, the new place counts, not the old one (D76)', () => {
+  const back = (act: (m: ChartModel) => void): number => {
+    const m = sized(5000);
+    m.panBy(3208);
+    m.setTimeframe(300);
+    act(m);
+    m.setTimeframe(60);
+    return m.getState().visible!.to;
+  };
+  const same = back(() => {});
+  assert.ok(back((m) => m.panBy(400)) < same - 100 * M, 'a pan on 5m moves the 1m view');
+  assert.ok(back((m) => m.goLive()) === T0 + 4999 * M, 'Live stays live');
+  assert.ok(back((m) => m.zoomAt(300, 2)) !== same, 'a zoom counts too');
+  // Anchored at the crosshair, the last hour can be on screen = the live edge. The view then follows a new hour,
+  // so going back to 1m stays live instead of jumping to the old place.
+  const m = sized(5000);
+  m.panBy(80);
+  m.setCrosshair(300, 100);
+  m.setTimeframe(3600);
+  assert.equal(m.getState().atLiveEdge, true);
+  m.pushTick({ time: T0 + 5040 * M, price: 100, seq: 1 }); // the next hour starts
+  m.setTimeframe(60);
+  assert.equal(m.getState().atLiveEdge, true);
+  // The crosshair picks its own candle on the way back.
+  const c = sized(5000);
+  c.panBy(3208);
+  c.setTimeframe(3600);
+  c.setCrosshair(700, 100); // the 84 one-hour candles sit on the right part of the plot
+  const hour = c.crosshairInfo()!.time;
+  c.setTimeframe(60);
+  assert.ok(Math.abs(xOf(c, hour) - 700) <= 8, 'the hour under the crosshair stays under it');
+});
+
 test('0×0 size and empty data: no NaN anywhere (failure state 7, D34)', () => {
   const m = new ChartModel();
   for (const [w, h] of [
