@@ -1,11 +1,11 @@
 # STATE (update at every checkpoint, then commit, then /clear)
 
-- **Now:** 15:59 · **freeze-window loop running** (see "Freeze-window loop" below): bug D70 fixed + deployed
-  (revision `twinchart-00008-zx9`) → keep looping until 18:15 → 19:12 checks + video
+- **Now:** 16:31 · **freeze-window loop running** (see "Freeze-window loop" below): sweep 2 (D71–D75) deployed as
+  revision `twinchart-00009-xcc`, verified in prod; sweep 3 in progress → keep looping until 18:15 → 19:12 checks + video
   · prod URL: https://twinchart-817307216482.me-central1.run.app
 - **Decoded by:** the coach window (Hackathon-Prep), 12:15–12:45. `/hackday` was NOT used (its template assumes
   Lightweight Charts + MCP, which the task bans/doesn't ask for).
-- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D70) · PORTING.md · `examples/` · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
+- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D75) · PORTING.md · `examples/` · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
 
 - **13:30:** outside review applied (D30–D33): `seenSeq` ring, `prependHistory` + `setOptions`, volume NaN/null,
   client-side-only chaos, canvas zeroing + pointer capture. **Start K now.**
@@ -118,7 +118,7 @@
 ## Freeze-window loop (until 18:15) — after `/clear` + "read STATE.md", run this
 **Rule:** only bug fixes, each with a test; no features. Bug = reproduce → shrink → failing test → fix → mutation
 check → `npm test` → commit → `git push origin main` (public) → deploy → verify in prod → log it below.
-1. **Local:** `npm test` (84) · `npm run typecheck` · `npm run typecheck:examples` · `npm run build` ·
+1. **Local:** `npm test` (94) · `npm run typecheck` · `npm run typecheck:examples` · `npm run build` ·
    `uv run pytest -q` in `server/` (16). All must be green.
 2. **Prod:** `/health` live + 5 symbols subscribed · `/demo/` + `/examples/*` 200.
 3. **Chrome on prod demo** (the footer refreshes every 500 ms: wait ~0.7 s before reading it): drag, wheel, keys
@@ -142,6 +142,17 @@ check → `npm test` → commit → `git push origin main` (public) → deploy �
   create/destroy → all 0; script-tag + ESM examples destroy → all 0, canvases 2 → 0.
 - 84 node + 16 pytest; typecheck 0; examples typecheck 0; build OK (IIFE 66.6 KB, feed IIFE 15.5 KB).
 
+**Sweep 2 (16:15–16:31) [V]:** re-read `src/`, server, demo, tests; 5 bugs, each test-first + mutations; deployed as
+`twinchart-00009-xcc` at 16:27 (rollback: `twinchart-00008-zx9`). 94 node + 16 pytest; typecheck 0.
+- **D71** late tick after REST closed its minute changed the close. Prod [V 12:28 UTC]: REST wrote the 12:27 BTC bar at
+  12:28:48, the held tick (47,664.42) landed at 12:28:56 → `late-fixed`, the candle kept the REST close 47,666.08 =
+  `/api/history`.
+- **D72** legend + badge wrap on a narrow chart. Prod: the demo in a 390 px iframe shows O H L C V + provenance.
+- **D73** time labels never overlap. Prod: AAPL 1h at 2.1 px per bar, labels 5 Nov … 10 Dec apart.
+- **D74** backfill asks for the whole hole (10–50 rows). Unit test; live check on SOL/USD still open.
+- **D75** `offline · retrying in N s` until the first welcome. Local Chrome, a dead port → shown.
+- Regression on prod: tf switches, Duplicate, Too late, Drop, Reorder 5, 100× create/destroy → all 0; console errors 0.
+
 ## Next (in order)
 6. **Until 18:15:** run the loop above (one sweep per `/clear`). Log each sweep here.
 7. ~~Publish~~ done at 15:29 (D69).
@@ -151,10 +162,10 @@ check → `npm test` → commit → `git push origin main` (public) → deploy �
    `cls` (or a fresh terminal) before recording.
 
 ## Decisions log
-D1–D70 in DECISIONS.md. Add new ones as they happen.
+D1–D75 in DECISIONS.md. Add new ones as they happen.
 
 ## Open bugs
-- none (D70 fixed and verified in prod)
+- none known after sweep 2 (D71–D75)
 
 ## Host answers (Slack / email)
 - **Feed key: the hosts gave a personal API key** (email from the host, 13 Dec; "just for you, don't share it").
