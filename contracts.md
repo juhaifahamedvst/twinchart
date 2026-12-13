@@ -152,7 +152,7 @@ touch, the OHLC readout goes to the top legend, never under the finger (D22).
   - **Reorder 5** = hold the next 5 real ticks, deliver them in reverse → same candle;
   - **Late** = hold the next real tick 70 s → `late-fixed` (inside K = 3);
   - **Too late** = a tick 5 minutes back, no `seq` → `late-dropped` (quarantined, never painted);
-  - **Gap → backfill** = lose every tick until a whole minute is empty → a hatched gap → `feed.backfill()` fills it.
+  - **Gap → backfill** = lose every tick of the next whole minute (by tick time) → a hatched gap → `feed.backfill()` fills it.
 - Small latest pages (`outputsize ≤ 50`, the backfill) are cached 10 s (D59).
 
 ## 5. Bundles

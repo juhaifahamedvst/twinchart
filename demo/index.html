@@ -31,7 +31,7 @@
     <button id="cReorder" title="Hold the next 5 ticks, deliver them in reverse">Reorder 5</button>
     <button id="cLate" title="Hold the next real tick 70 s: it lands in an older minute">Late</button>
     <button id="cTooLate" title="A tick 5 minutes back: older than the late window, so quarantined">Too late</button>
-    <button id="cGap" title="Lose every tick until a whole minute is empty, then REST backfill">Gap → backfill</button>
+    <button id="cGap" title="Lose every tick of the next whole minute (by tick time), then REST backfill">Gap → backfill</button>
     <span id="chaosOut"></span>
   </header>
   <div id="chart"></div>
@@ -70,14 +70,14 @@
 
         // Chaos sink (client-side only, D33/D57): sits between the feed adapter and the chart. Neither knows it
         // exists, and the shared upstream is never touched. Real ticks are held, reordered or lost here.
-        const chaos = { last: null, hold: 0, held: [], lateArmed: false, gapUntil: 0, gapFill: false, timers: new Set() };
+        const chaos = { last: null, hold: 0, held: [], lateArmed: false, gapMinute: null, gapFill: false, timers: new Set() };
         const later = (fn, ms) => {
           const id = setTimeout(() => (chaos.timers.delete(id), fn()), ms);
           chaos.timers.add(id);
         };
         const resetChaos = () => {
           for (const id of chaos.timers) clearTimeout(id);
-          Object.assign(chaos, { last: null, hold: 0, held: [], lateArmed: false, gapUntil: 0, gapFill: false, timers: new Set() });
+          Object.assign(chaos, { last: null, hold: 0, held: [], lateArmed: false, gapMinute: null, gapFill: false, timers: new Set() });
           note('');
         };
         const sink = {
@@ -86,7 +86,19 @@
           pushBar: (b) => chart.pushBar(b),
           setFeedStatus: (s) => chart.setFeedStatus(s),
           pushTick: (t) => {
-            if (Date.now() < chaos.gapUntil) return 'applied'; // Gap: lost on the way
+            if (chaos.gapMinute !== null) {
+              // Gap: lose the ticks of one minute by their own time (feed timestamps lag the clock; D57).
+              const b = Math.floor(t.time / 60) * 60;
+              if (b === chaos.gapMinute) return 'applied';
+              if (b > chaos.gapMinute) {
+                chaos.gapMinute = null;
+                note('Gap: a whole minute is empty → hatched gap. Backfill in 8 s…');
+                later(() => {
+                  chaos.gapFill = true;
+                  feed.backfill();
+                }, 8000);
+              }
+            }
             if (chaos.lateArmed) {
               chaos.lateArmed = false;
               note(`Late: holding seq ${t.seq} for 70 s…`);
@@ -175,16 +187,9 @@
           note(`Too late: a tick 5 minutes back → ${r} (counted, never painted)`);
         };
         document.getElementById('cGap').onclick = () => {
-          const end = (Math.floor(Date.now() / 60000) + 2) * 60000; // lose ticks until a whole minute is empty
-          chaos.gapUntil = end;
-          note(`Gap: losing every tick for ${Math.round((end - Date.now()) / 1000)} s, then REST backfill…`);
-          later(() => {
-            note('Gap: a whole minute is empty → hatched gap. Backfill in 8 s…');
-            later(() => {
-              chaos.gapFill = true;
-              feed.backfill();
-            }, 8000);
-          }, end - Date.now() + 2000);
+          chaos.gapMinute = (Math.floor(Date.now() / 60000) + 1) * 60; // the next whole minute (UTC seconds)
+          const hhmm = new Date(chaos.gapMinute * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          note(`Gap: losing every tick of the ${hhmm} minute, then REST backfill…`);
         };
       }
 

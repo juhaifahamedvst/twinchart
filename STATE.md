@@ -1,9 +1,9 @@
 # STATE (update at every checkpoint, then commit, then /clear)
 
-- **Now:** 14:24 · **L done** → next: **G** (golden path in prod by 16:30) · prod URL: https://twinchart-817307216482.me-central1.run.app
+- **Now:** 14:42 · **G done** (golden path in prod) → next: **T** (F1 + F2 by 17:30) · prod URL: https://twinchart-817307216482.me-central1.run.app
 - **Decoded by:** the coach window (Hackathon-Prep), 12:15–12:45. `/hackday` was NOT used (its template assumes
   Lightweight Charts + MCP, which the task bans/doesn't ask for).
-- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D54) · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
+- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D59) · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
 
 - **13:30:** outside review applied (D30–D33): `seenSeq` ring, `prependHistory` + `setOptions`, volume NaN/null,
   client-side-only chaos, canvas zeroing + pointer capture. **Start K now.**
@@ -45,14 +45,25 @@
 - **Prod:** https://twinchart-817307216482.me-central1.run.app (revision twinchart-00001-hgk, deployed 14:23). `/health` live, all 5 symbols `subscribed`, `fails=[]`; BTC/ETH/EUR ticking. Chrome: 5,000 bars in 993 ms, live ticks, Drop socket → reconnect 1, 1m→5m 2.0 ms. Logs show no key.
 - Tests: 58 node + 14 pytest; typecheck 0. D49–D54 in DECISIONS.md.
 
+## Done at G (14:42) [V]
+- **Feed adapter:** `backfill()` (auto: 5 s after a new live minute, twice per history load → closes the seam) and
+  `loadOlder()` (`end_date` = oldest bar, overlap filtered, one in flight, cool-down, `exhausted`). `FeedSink` now has
+  `pushBar` + `prependHistory`. 4 new tests.
+- **Server:** latest pages with `outputsize ≤ 50` cached 10 s (D59); synthetic keeps 20,000 bars (4 pages). 1 new pytest.
+- **Demo:** Chaos panel = a sink wrapper (Drop, Duplicate, Reorder 5, Late, Too late, Gap → backfill), held ticks
+  cleared on symbol switch; paging on `rangeChange`; footer shows backfills / oldest / pages.
+- **Web:** touch long-press crosshair (400 ms, 8 px slop; 2nd finger = pinch; `contextmenu` prevented).
+- **Tests:** 62 node + 15 pytest; typecheck 0; build OK (IIFE 55.0 KB, feed 14.3 KB). Commit `a89fcf7`.
+- **Prod** revision `twinchart-00002-xn9` (14:38), `/health` live, 5 symbols subscribed. Chrome on prod: 5,000 bars in
+  1,367 ms; after 2 backfills **0 gaps at the live edge**; 3 real pages (+4,999 each, Twelve Data `end_date` is
+  inclusive) to 20,000 bars, join exact (older page ends at the old oldest bar, 0 holes); Drop → reconnect 1, replayed
+  1; Duplicate → `duplicate`; tf 1m→5m 5.0 ms, →1h 1.5 ms, →1m 0.8 ms with 20,000 bars.
+- Local (synthetic): Too late → `late-dropped`; Reorder 5 → 5× `applied`; Gap → hatched gap → backfill → 0 gaps;
+  long-press (synthetic touch events) → crosshair, no pan; quick move → pan; 100× create/destroy → all 0.
+- **Open question:** one unexplained `late-fixed 1` during the local chaos run (several chaos buttons at once). Re-run
+  Late alone (wait 70 s) at T to confirm `late-fixed`.
+
 ## Next (in order)
-5. **G** (→ 16:30, golden path in prod):
-   - **Seam gap on load** (seen with the real feed): REST history ends 1–2 min before now → a hatched gap at the live
-     edge. Fix: after the first live minute closes, fetch a small page (`outputsize=5`) and `pushBar` it (the
-     adapter needs `pushBar` in `FeedSink`).
-   - Scroll-left paging: demo calls `prependHistory` on `rangeChange` near the left edge (`end_date` API ready).
-   - Chaos panel (D33): drop (done: `feed.drop()`), duplicate, late, local gap → backfill.
-   - Touch long-press crosshair.
 6. **T** (→ 17:30): F1 badge/open marker/counters UI (`setFeedStatus` already fed by the adapter), F2 ghost.
 7. **Video hygiene (19:12):** never show `.env` or the host email; close the Gmail/Slack/Secret Manager tabs; `cls` (or
    a fresh terminal) before recording.
