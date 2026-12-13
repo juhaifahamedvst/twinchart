@@ -1,11 +1,11 @@
 # STATE (update at every checkpoint, then commit, then /clear)
 
-- **Now:** 16:55 · **freeze-window loop running** (see "Freeze-window loop" below): sweeps 2 + 3 + the phone check (D71–D81)
-  deployed as revision `twinchart-00011-67h`, verified in prod → keep looping until 18:15 → 19:12 checks + video
+- **Now:** 17:17 · **freeze-window loop running** (see "Freeze-window loop" below): sweeps 2–4 + the phone check (D71–D83)
+  deployed as revision `twinchart-00012-wxx`, verified in prod → keep looping until 18:15 → 19:12 checks + video
   · prod URL: https://twinchart-817307216482.me-central1.run.app
 - **Decoded by:** the coach window (Hackathon-Prep), 12:15–12:45. `/hackday` was NOT used (its template assumes
   Lightweight Charts + MCP, which the task bans/doesn't ask for).
-- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D81) · PORTING.md · `examples/` · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
+- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D83) · PORTING.md · `examples/` · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
 
 - **13:30:** outside review applied (D30–D33): `seenSeq` ring, `prependHistory` + `setOptions`, volume NaN/null,
   client-side-only chaos, canvas zeroing + pointer capture. **Start K now.**
@@ -118,7 +118,7 @@
 ## Freeze-window loop (until 18:15) — after `/clear` + "read STATE.md", run this
 **Rule:** only bug fixes, each with a test; no features. Bug = reproduce → shrink → failing test → fix → mutation
 check → `npm test` → commit → `git push origin main` (public) → deploy → verify in prod → log it below.
-1. **Local:** `npm test` (104) · `npm run typecheck` · `npm run typecheck:examples` · `npm run build` ·
+1. **Local:** `npm test` (109) · `npm run typecheck` · `npm run typecheck:examples` · `npm run build` ·
    `uv run pytest -q` in `server/` (16). All must be green.
 2. **Prod:** `/health` live + 5 symbols subscribed · `/demo/` + `/examples/*` 200.
 3. **Chrome on prod demo** (the footer refreshes every 500 ms: wait ~0.7 s before reading it): drag, wheel, keys
@@ -174,7 +174,20 @@ touch) at 390×664, 390×844, 360×640, 844×390. 3 fixes, deployed as `twinchar
 - **D81** demo CSS under 480 px: chart 317 → 428 px of 664, 265 → 394 px of 640; all 17 buttons visible; empty favicon.
 - Prod after the deploy: all gestures + a tap on Fit and Live, 0 page errors. Desktop: 4 tf switches 1.0–2.2 ms, 5
   symbols, Duplicate, Too late, Drop, Reorder 5, Late → `late-fixed`, 100× create/destroy → all 0, 0 console errors.
-- **Not checked:** a real phone, iOS Safari.
+- **Real phone:** Android Chrome OK (owner, ~17:05: drag, pinch, long-press, Fit). **Not checked:** iOS Safari, rotation
+  on a real phone.
+
+**Sweep 4 (17:07–17:17) [V]:** an outside checklist (manager window); bugs + docs only. Deployed as `twinchart-00012-wxx`
+at 17:15 (rollback: `twinchart-00011-67h`). 109 node + 16 pytest; typecheck 0; prod bundles = local build (`cmp`).
+- **D82** a hidden chart lost its place. The fix in the checklist (ignore 0×0) was not enough: a panel closing with an
+  animation passes 12 px first, and the bug came back. Same script on prod before and after, `display:none` and
+  400 → 100 → 12 → 0 px: rev 11 `1360..1453 → 1370..1463` and 1m → 1h = 3 bars; rev 12 the same range and 25 bars.
+- **D83** iPhone: prefixed `user-select` + `touch-callout`. **Not tested on iOS.**
+- New test: fast symbol switching, replies out of order → only the newest history (removing the check now fails a test).
+- Docs: RESEARCH.md linked in the README; the Lightweight Charts `update()` fact corrected; DECISIONS heading cleaned.
+- Regression on prod: 4 symbol switches in 485 ms → only BTC/USD; tf switches 0.6–1.3 ms; Duplicate, Too late, Drop →
+  reconnect 1; 100× create/destroy → all 0; console errors 0; the load seam closed
+  after 1 backfill (0 gaps at 13:16:38 UTC).
 
 ## Next (in order)
 6. **Until 18:15:** run the loop above (one sweep per `/clear`). Log each sweep here.
@@ -185,10 +198,10 @@ touch) at 390×664, 390×844, 360×640, 844×390. 3 fixes, deployed as `twinchar
    `cls` (or a fresh terminal) before recording.
 
 ## Decisions log
-D1–D81 in DECISIONS.md. Add new ones as they happen.
+D1–D83 in DECISIONS.md. Add new ones as they happen.
 
 ## Open bugs
-- none known after the phone check (D71–D81)
+- none known after sweep 4 (D71–D83)
 
 ## Host answers (Slack / email)
 - **Feed key: the hosts gave a personal API key** (email from the host, 13 Dec; "just for you, don't share it").
