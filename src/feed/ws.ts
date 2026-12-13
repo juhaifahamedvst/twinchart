@@ -271,11 +271,14 @@ class WsFeed implements Feed {
   #apply(m: Extract<ServerMessage, { type: 'tick' }>): void {
     this.#sink.pushTick({ time: m.t, price: m.price, seq: m.seq });
     const b = Math.floor(m.t / 60) * 60;
-    if (this.#lastBucket !== null && b <= this.#lastBucket) return;
+    const prev = this.#lastBucket;
+    if (prev !== null && b <= prev) return;
     this.#lastBucket = b;
     // A new live minute: the previous one closed (or REST history ended early = a seam). Backfill it (D55).
-    if (this.#autoBackfills <= 0) return;
-    this.#autoBackfills--;
+    // After the first two, only when minutes were skipped: a quiet symbol (SOL/USD) or an upstream outage left
+    // hatched gaps that REST can fill (PRD failure state 4, D70). Back-to-back minutes cost no call.
+    if (this.#autoBackfills > 0) this.#autoBackfills--;
+    else if (prev === null || b - prev <= 60) return;
     const gen = this.#gen;
     this.#d.timeout(() => {
       if (gen === this.#gen) this.#backfill(b - 60, BACKFILL_TRIES);

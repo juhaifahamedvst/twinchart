@@ -227,6 +227,31 @@ test('feed: a new live minute after history triggers a small REST backfill (2 pe
   h.feed.destroy();
 });
 
+test('feed: after the 2 seam backfills, a live minute that skips minutes (no ticks) backfills again (D70)', async () => {
+  const h = harness();
+  h.ws().open();
+  await h.reqs[0]!.reply({ bars: [{ ...h.bar, time: 600 }] });
+  h.ws().msg(at(725, 1)); // 720: seam backfill #1
+  h.advance(30_000);
+  await h.reqs[1]!.reply({ bars: [{ ...h.bar, time: 660 }] });
+  h.ws().msg(at(790, 2)); // 780: backfill #2
+  h.advance(30_000);
+  await h.reqs[2]!.reply({ bars: [{ ...h.bar, time: 720 }] });
+  h.ws().msg(at(850, 3)); // 840 follows 780 directly: no minute skipped, no call (BTC/ETH cost nothing)
+  h.advance(30_000);
+  assert.equal(h.reqs.length, 3);
+  h.ws().msg(at(1030, 4)); // 1020: 900 and 960 had no ticks (a quiet symbol like SOL/USD) → hatched gaps
+  h.advance(29_999);
+  assert.equal(h.reqs.length, 3, 'waits for REST to close the minute');
+  h.advance(1);
+  assert.equal(h.reqs.length, 4);
+  assert.match(h.reqs[3]!.url, /outputsize=10$/);
+  await h.reqs[3]!.reply({ bars: [{ ...h.bar, time: 900 }, { ...h.bar, time: 960 }, { ...h.bar, time: 1020 }] });
+  assert.deepEqual(h.log.filter((x) => x[0] === 'bar').slice(-3), [['bar', 900], ['bar', 960], ['bar', 1020]]);
+  assert.equal(h.feed.stats().backfills, 3);
+  h.feed.destroy();
+});
+
 test('feed: a backfill retries every 15 s until REST has the minute that closed', async () => {
   const h = harness();
   h.ws().open();

@@ -112,7 +112,7 @@ theirs, and Ctrl/Cmd/Alt shortcuts stay the browser's.
 | A duplicate `seq` (even an old one from the middle) | No change, counted (`dup 1`) | `bars.test.ts` rule 3 |
 | A late tick ≤ 3 minutes old | Fixes its candle (amber dot, `late-fixed`) | `bars.test.ts` rule 4 |
 | A late tick older than that | Quarantined: counted, never painted (no fake "god candle" wicks) | `bars.test.ts` rule 4 |
-| A minute with no ticks | A hatched gap, never a fake bar; the REST backfill fills it when it can | `bars.test.ts`, `frame.test.ts`, `feed.test.ts` backfill |
+| A minute with no ticks | A hatched gap, never a fake bar; the REST backfill fills it when it can (also later in the session, when a live minute skips minutes, D70) | `bars.test.ts`, `frame.test.ts`, `feed.test.ts` backfill + "skips minutes" |
 | The socket drops | Reconnect with `lastSeq` + `epoch` → the server replays exactly the missed ticks; else REST resync | `feed.test.ts`, `server/test_app.py` |
 | NaN / Infinity / junk input | `'invalid'`, counted, nothing changes | `bars.test.ts` D36 |
 | 0 bars, a flat price, a 0×0 container | No NaN anywhere | `state.test.ts`, `pricescale.test.ts`, `frame.test.ts` |
