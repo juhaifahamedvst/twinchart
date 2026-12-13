@@ -436,3 +436,32 @@ test('feed: a resync whose history fails keeps the candles of the same symbol (P
   assert.deepEqual(h.log.filter((x) => x[0] === 'history'), [['history', 2]]);
   h.feed.destroy();
 });
+
+test('feed: a backfill waits long enough for a REST source that is a full minute late (D88)', async () => {
+  // REST publishes the minute 720 at clock 840, 60 s after it ended.
+  const run = async (first: number, second: number, byHand: boolean): Promise<boolean> => {
+    const h = harness();
+    let clock = 600;
+    let answered = 1;
+    const to = async (t: number): Promise<void> => {
+      for (; clock < t; clock++) {
+        h.advance(1000);
+        if (clock % 10 === 0) h.ws().msg({ type: 'ping', t: 0 });
+        const times = clock + 1 >= 840 ? [660, 720] : [660];
+        while (answered < h.reqs.length) await h.reqs[answered++]!.reply({ bars: times.map((time) => ({ ...h.bar, time })) });
+      }
+    };
+    h.ws().open();
+    await h.reqs[0]!.reply({ bars: [{ ...h.bar, time: 600 }] });
+    await to(first);
+    h.ws().msg(at(first, 1));
+    await to(second);
+    h.ws().msg(at(second, 2));
+    if (byHand) h.feed.backfill();
+    await to(900);
+    h.feed.destroy();
+    return h.log.some((x) => x[0] === 'bar' && x[1] === 720);
+  };
+  assert.equal(await run(751, 780, false), true, 'the page opened late in the minute: both minutes share one backfill (D84)');
+  assert.equal(await run(721, 782, true), true, 'the Gap button: backfill() 2 s after the minute ended');
+});

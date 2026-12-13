@@ -81,7 +81,7 @@ export interface Feed {
   /** Chaos (client-side only, D33): close this browser's socket → a real reconnect with hello{lastSeq} → replay. */
   drop(): void;
   /** REST backfill: upsert the last 10 one-minute bars (closes a seam or a local gap; rule 5). Retries every 15 s
-   * (4 tries) until the page holds the last closed minute. */
+   * (6 tries) until the page holds the last closed minute. */
   backfill(): void;
   /** Scroll-left paging: prepend up to 5,000 bars before the oldest loaded one. One page in flight at a time. */
   loadOlder(): void;
@@ -96,7 +96,7 @@ const BACKFILL_ROWS = 10;
 const BACKFILL_MAX_ROWS = 50; // the server keeps pages of <= 50 rows fresh (10 s cache, D59): a retry needs that
 const BACKFILL_DELAY_MS = 30_000; // Twelve Data REST closes a minute ~25-30 s after it ends (D55)
 const BACKFILL_RETRY_MS = 15_000;
-const BACKFILL_TRIES = 4; // then give up: the next minute or a resync tries again
+const BACKFILL_TRIES = 6; // = 75 s of patience (REST can be ~50 s late, D88); then give up: a later hole or a resync tries again
 const AUTO_BACKFILLS = 2; // per history load: the seam, then the first full live minute
 const PAGE_ROWS = 5_000;
 
