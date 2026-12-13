@@ -65,6 +65,72 @@ test('a gap marker sits between the two bars around the hole', () => {
   assert.ok(Math.abs(gx - (left + right) / 2) < 1e-9);
 });
 
+/** Weekday sessions of 390 one-minute bars, 14:30-21:00 UTC, like a US stock. */
+function sessions(days: number): BarInput[] {
+  const out: BarInput[] = [];
+  for (let d = 0; d < days; d++) {
+    const day = T0 + d * 86400;
+    const wd = new Date(day * 1000).getUTCDay();
+    if (wd === 0 || wd === 6) continue;
+    for (let i = 0; i < 390; i++) out.push({ time: day + 52200 + i * M, open: 230, high: 231, low: 229, close: 230.5 });
+  }
+  return out;
+}
+
+const labelGaps = (f: RenderModel): number[] => f.timeLabels.slice(1).map((l, i) => l.x - f.timeLabels[i]!.x);
+
+test('time labels never overlap, also when nights and weekends have no bars (D73)', () => {
+  const data = sessions(70);
+  for (const w of [390, 1200]) {
+    for (const timeframe of [60, 300, 900, 3600] as const) {
+      const m = new ChartModel({ timeframe, timeZone: 'UTC' });
+      m.setSize(w, 500);
+      m.setHistory(data);
+      for (let z = 0; z < 8; z++) {
+        for (let p = 0; p < 6; p++) {
+          const f = m.frame(T0);
+          const min = Math.min(Infinity, ...labelGaps(f));
+          assert.ok(min >= 56, `w=${w} tf=${timeframe} zoom=${z} pan=${p}: ${min.toFixed(1)} px apart`);
+          assert.ok(f.timeLabels.length > 0 || f.candles.length < 60, `w=${w} tf=${timeframe} zoom=${z} pan=${p}: no label`);
+          m.panBy(37);
+        }
+        m.goLive();
+        m.zoomAt(w - 64, 0.8);
+      }
+    }
+  }
+});
+
+test('time labels do not jump while panning over sessions (D73)', () => {
+  for (const [timeframe, zoom] of [[900, 0.25], [3600, 0.41], [3600, 0.64]] as const) {
+    const m = new ChartModel({ timeframe, timeZone: 'UTC' });
+    m.setSize(1200, 500);
+    m.setHistory(sessions(70));
+    m.frame(T0); // settles the axis width
+    m.zoomAt(1200 - 64, zoom);
+    const sp = m.viewport.barSpacing;
+    let prev = m.frame(T0).timeLabels;
+    for (let p = 0; p < 60; p++) {
+      m.panBy(sp); // one bar: every label moves right by `sp` and nothing else changes
+      const next = m.frame(T0).timeLabels;
+      for (const l of prev) {
+        if (l.x < 80 || l.x > 1050) continue; // labels may enter and leave at the edges
+        assert.ok(next.some((n) => Math.abs(n.x - l.x - sp) < 0.01), `tf=${timeframe} zoom=${zoom} pan=${p}: "${l.label}" jumped`);
+      }
+      prev = next;
+    }
+  }
+});
+
+test('a hole next to a label boundary does not put two labels on top of each other (D73)', () => {
+  const m = new ChartModel({ timeZone: 'UTC' });
+  m.setSize(1200, 500);
+  // 15-min labels; 03:00-03:13 is missing, so the 03:00 label sits on 03:14, one bar before the 03:15 label.
+  m.setHistory(bars(240, false, 5).filter((b) => b.time < T0 + 180 * M || b.time >= T0 + 194 * M));
+  const gaps = labelGaps(m.frame(T0));
+  assert.ok(gaps.length > 3 && Math.min(...gaps) >= 56, gaps.join(' '));
+});
+
 test('crosshair snaps to a bar and the legend says n/a for unknown volume (D32)', () => {
   const m = new ChartModel();
   m.setSize(800, 400);

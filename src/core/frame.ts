@@ -10,6 +10,8 @@ import type { Counters, FeedStatus, Provenance, SeriesView } from './types.ts';
 
 export const TIME_AXIS_H = 24;
 const LABEL_MIN_PX = 80;
+/** Two time labels are never closer than this: the widest one ("30 Sept") is ~50 px. */
+const LABEL_GAP_PX = 56;
 const GRID_MIN_PX = 40;
 
 export interface CandleView {
@@ -133,9 +135,36 @@ export function formatTime(t: number, timeZone: string | undefined): string {
 
 const LABEL_STEPS = [60, 300, 900, 1800, 3600, 7200, 14400, 21600, 43200, 86400, 172800, 604800];
 
-function labelStep(tf: number, barSpacing: number): number {
-  for (const s of LABEL_STEPS) if (s >= tf && (s / tf) * barSpacing >= LABEL_MIN_PX) return s;
-  return LABEL_STEPS[LABEL_STEPS.length - 1]!;
+/** Visible bars that start a new `step` bucket (it works across gaps, D47). */
+function bucketStarts(s: SeriesView, vr: { from: number; to: number }, step: number): number[] {
+  const out: number[] = [];
+  for (let i = vr.from; i <= vr.to; i++) {
+    const prev = i > 0 ? s.time[i - 1]! : -Infinity;
+    if (Math.floor(s.time[i]! / step) !== Math.floor(prev / step)) out.push(i);
+  }
+  return out;
+}
+
+/**
+ * The label step and the bars that carry a label. `s / tf` bars per step is only true without holes: a stock has no
+ * bars at night, so its day labels come closer. Then take the next step, and skip a single label that a hole pushed
+ * onto its neighbour (D73).
+ */
+function labelBars(s: SeriesView, vr: { from: number; to: number }, sp: number): { step: number; idx: number[] } {
+  const last = LABEL_STEPS.length - 1;
+  let k = LABEL_STEPS.findIndex((x) => x >= s.tf && (x / s.tf) * sp >= LABEL_MIN_PX);
+  if (k < 0) k = last;
+  let idx = bucketStarts(s, vr, LABEL_STEPS[k]!);
+  while (k < last && idx.length > 1 && (idx[idx.length - 1]! - idx[0]!) * sp < LABEL_GAP_PX * (idx.length - 1)) {
+    idx = bucketStarts(s, vr, LABEL_STEPS[++k]!);
+  }
+  let prev = -Infinity;
+  idx = idx.filter((i) => {
+    if ((i - prev) * sp < LABEL_GAP_PX) return false;
+    prev = i;
+    return true;
+  });
+  return { step: LABEL_STEPS[k]!, idx };
 }
 
 // ---- F1: badge, counters, provenance words (pure: every time comes in as a number) ----
@@ -342,15 +371,12 @@ export function buildFrame(inp: FrameInput): FrameOutput {
   const ghost = inp.ghost ? ghostBars(s, inp.ghost, vr, X, Y, inp.nowSec, sp) : [];
 
   // Time labels.
-  const step = labelStep(s.tf, sp);
+  const { step, idx } = labelBars(s, vr, sp);
   const f = formatters(timeZone);
   const timeLabels: { x: number; label: string }[] = [];
   let prevDay = '';
-  for (let i = vr.from; i <= vr.to; i++) {
-    const t = s.time[i]!;
-    const prev = i > 0 ? s.time[i - 1]! : -Infinity;
-    if (Math.floor(t / step) === Math.floor(prev / step)) continue;
-    const d = new Date(t * 1000);
+  for (const i of idx) {
+    const d = new Date(s.time[i]! * 1000);
     const day = f.day.format(d);
     const label = step >= 86400 || (prevDay !== '' && day !== prevDay) ? day : f.hm.format(d);
     prevDay = day;
