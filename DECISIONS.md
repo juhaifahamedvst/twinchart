@@ -82,7 +82,7 @@ Also taken: `canvas.width = canvas.height = 0` in `destroy()` (frees backing mem
 | D40 | Enforcing a pure core | Two checks: `tsconfig.core.json` compiles `src/core` with **lib ES2022 only and `types: []`**, so `window`, `setTimeout`, `performance` don't exist there; plus a grep test (comments stripped) with a self-test | The grep test alone | The compiler catches what a regex misses; the grep test runs in `npm test` | [V] a scratch file with `setTimeout`, `window`, `performance` under those settings → 3 × TS2304 |
 | D41 | TypeScript version | **TS 7.0.2** (the native `tsc`) | TS 5.9 | All our options work. Note: the emitted `.d.ts` keeps `.ts` import paths (`rewriteRelativeImportExtensions` does not rewrite declarations), but consumers still resolve them | [V] a scratch consumer importing `twinchart` type-checks under `moduleResolution` `bundler` and `nodenext` (only the deliberate bad line errors) |
 
-## Added during step 3: scales, chart model, renderer (13 Dec, 13:55–14:10)
+## Added during step 3: scales, chart model, renderer (13 Dec, 13:55–14:07)
 
 | # | Decision | Chose | Rejected | Why | Evidence |
 |---|---|---|---|---|---|

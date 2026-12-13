@@ -1,6 +1,6 @@
 # STATE (update at every checkpoint, then commit, then /clear)
 
-- **Now:** ~14:10 · **step 3 done** (ahead of the 14:35 box) → next: **L** (server/app.py + Dockerfile + deploy) ·
+- **Now:** 14:07 · **step 3 done** (ahead of the 14:35 box) → next: **L** (server/app.py + Dockerfile + deploy) ·
   prod URL: none yet
 - **Decoded by:** the coach window (Hackathon-Prep), 12:15–12:45. `/hackday` was NOT used (its template assumes
   Lightweight Charts + MCP, which the task bans/doesn't ask for).
@@ -19,7 +19,7 @@
 - **Tests:** 30 pass in 2.3 s (`npm test`); typecheck 0 errors; build OK. Mutation check: 3 planted bugs each caught.
 - **Decisions:** D36–D41 + "Tried and changed". contracts.md: `'invalid'`, `invalid` counter, rule 11, change log.
 
-## Done at step 3 (14:10) [V]
+## Done at step 3 (14:07) [V]
 - **Core:** `timescale.ts` (index axis + pure gestures + `{time,x}` anchor), `pricescale.ts` (autoscale, D34 guard,
   nice ticks, axis width), `state.ts` (`ChartModel`, headless), `frame.ts` (RenderModel, visible slice only).
 - **Render/platform:** `render/canvas.ts` + `theme.ts` (2 canvases), `platform/disposer.ts`, `platform/web.ts`
