@@ -370,3 +370,69 @@ test('feed: destroy aborts in-flight backfill and paging requests', async () => 
   assert.equal(h.feed.stats().timers, 0);
   assert.equal(h.feed.stats().listeners, 0);
 });
+
+test('feed: several holes replayed after a reconnect are filled by one backfill that reaches the oldest one (D84)', async () => {
+  const rows = (url: string): number => Number(/outputsize=(\d+)$/.exec(url)![1]);
+  const h = harness();
+  h.ws().open();
+  await h.reqs[0]!.reply({ bars: [{ ...h.bar, time: 600 }] });
+  // A phone was locked: the server replays a quiet symbol's ticks at once. Holes before 780, 1200, 1920 and 2340.
+  [780, 1200, 1920, 2340].forEach((t, i) => h.ws().msg(at(t + 5, i + 1)));
+  h.advance(30_000);
+  assert.equal(h.reqs.length, 2, 'one call for all the holes');
+  assert.equal(rows(h.reqs[1]!.url), 31, '600..2340 is 30 bars, +1 for a minute that closes meanwhile');
+  await h.reqs[1]!.reply({ bars: [{ ...h.bar, time: 2220 }] }); // REST lags: the newest closed minute (2280) is missing
+  h.ws().msg({ type: 'ping', t: 0 });
+  h.advance(15_000);
+  assert.equal(h.reqs.length, 3, 'it retries for the newest minute, not the first hole');
+  await h.reqs[2]!.reply({ bars: [{ ...h.bar, time: 2280 }] });
+  h.ws().msg(at(2340 + 600, 5)); // a later hole starts fresh
+  h.advance(30_000);
+  assert.equal(rows(h.reqs[3]!.url), 12);
+  h.feed.destroy();
+});
+
+test('feed: a hole that waits for its backfill is forgotten when the history is replaced (D84)', async () => {
+  const h = harness();
+  h.ws().open();
+  await h.reqs[0]!.reply({ bars: [{ ...h.bar, time: 600 }] });
+  h.ws().msg(at(1205, 1)); // a hole waits 30 s …
+  h.feed.setSymbol('ETH/USD');
+  await h.reqs[1]!.reply({ bars: [{ ...h.bar, time: 6000 }] });
+  h.advance(10_000);
+  h.ws().msg({ ...at(6065, 1), symbol: 'ETH/USD' }); // … and ETH gets its own
+  h.advance(20_000);
+  assert.equal(h.reqs.length, 2, 'the BTC timer does nothing');
+  h.advance(10_000);
+  assert.equal(h.reqs.length, 3, 'the ETH backfill still runs');
+  assert.match(h.reqs[2]!.url, /symbol=ETH%2FUSD&interval=1min&outputsize=10$/);
+  h.feed.destroy();
+});
+
+test('feed: when the history of a new symbol fails, the old symbol never stays on screen (D85)', async () => {
+  const h = harness();
+  const histories = () => h.log.filter((x) => x[0] === 'history').map((x) => x[1]);
+  h.ws().open();
+  await h.reqs[0]!.reply({ bars: [h.bar, h.bar] });
+  h.feed.setSymbol('AAPL');
+  assert.deepEqual(histories(), [2], 'no flash on a normal switch');
+  await h.reqs[1]!.reply({ error: 'upstream' }, 502);
+  assert.deepEqual(histories(), [2, 0], 'BTC candles must not stay under the name AAPL');
+  h.advance(2000);
+  await h.reqs[2]!.reply({ error: 'upstream' }, 502);
+  assert.deepEqual(histories(), [2, 0], 'cleared once');
+  h.advance(4000);
+  await h.reqs[3]!.reply({ bars: [h.bar, h.bar, h.bar] });
+  assert.deepEqual(histories(), [2, 0, 3]);
+  h.feed.destroy();
+});
+
+test('feed: a resync whose history fails keeps the candles of the same symbol (PRD failure state 6, D85)', async () => {
+  const h = harness();
+  h.ws().open();
+  await h.reqs[0]!.reply({ bars: [h.bar, h.bar] });
+  h.ws().msg({ type: 'resync' });
+  await h.reqs[1]!.reply({ error: 'history rate limit', retryInS: 3 }, 429);
+  assert.deepEqual(h.log.filter((x) => x[0] === 'history'), [['history', 2]]);
+  h.feed.destroy();
+});

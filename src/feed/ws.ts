@@ -139,6 +139,7 @@ class WsFeed implements Feed {
 
   #loading = false;
   #gen = 0; // history generation: a stale fetch result is ignored
+  #shown: string | null = null; // the symbol whose bars the chart holds
   #buffer: Extract<ServerMessage, { type: 'tick' }>[] = [];
   #abortHistory: (() => void) | null = null;
   #aborts = new Set<AbortController>(); // every request in flight; destroy() aborts them all
@@ -146,6 +147,8 @@ class WsFeed implements Feed {
 
   #lastBucket: number | null = null; // newest minute seen (history or live): a bigger one = a minute closed
   #autoBackfills = 0;
+  /** The holes that wait for one backfill: the last bar before the oldest one, and the newest minute wanted (D84). */
+  #hole: { from: number | null; want: number } | null = null;
   #backfillBusy = false;
   #backfills = 0;
   #oldest: number | null = null;
@@ -281,11 +284,20 @@ class WsFeed implements Feed {
     // hatched gaps that REST can fill (PRD failure state 4, D70). Back-to-back minutes cost no call.
     if (this.#autoBackfills > 0) this.#autoBackfills--;
     else if (prev === null || b - prev <= 60) return;
+    if (this.#hole) {
+      // A replay after a reconnect brings several holes at once (a quiet symbol): one call fills them all (D84).
+      this.#hole.want = b - 60;
+      return;
+    }
+    this.#hole = { from: prev, want: b - 60 };
     const gen = this.#gen;
-    // Enough rows to reach back to the last bar before the hole (+1: a minute closes while we wait), D74.
-    const rows = prev === null ? BACKFILL_ROWS : Math.min(BACKFILL_MAX_ROWS, Math.max(BACKFILL_ROWS, (b - prev) / 60 + 2));
     this.#d.timeout(() => {
-      if (gen === this.#gen) this.#backfill(b - 60, BACKFILL_TRIES, rows);
+      const hole = this.#hole;
+      if (gen !== this.#gen || !hole) return;
+      this.#hole = null;
+      // Enough rows to reach back to the last bar before the oldest hole (+1: a minute closes while we wait), D74.
+      const span = hole.from === null ? 0 : (hole.want - hole.from) / 60 + 3;
+      this.#backfill(hole.want, BACKFILL_TRIES, Math.min(BACKFILL_MAX_ROWS, Math.max(BACKFILL_ROWS, span)));
     }, BACKFILL_DELAY_MS);
   }
 
@@ -301,6 +313,7 @@ class WsFeed implements Feed {
   #loadHistory(retry = 0): void {
     if (this.#dead) return;
     const gen = ++this.#gen;
+    this.#hole = null;
     this.#abortHistory?.();
     if (retry === 0) this.#buffer = []; // ticks from before this request are covered by the history it returns
     this.#loading = true;
@@ -309,6 +322,10 @@ class WsFeed implements Feed {
     const url = this.#historyUrl(n);
     const fail = (error: string, retryInS: number): void => {
       if (this.#dead || gen !== this.#gen) return;
+      if (this.#shown !== null && this.#shown !== this.#symbol) {
+        this.#shown = null;
+        this.#sink.setHistory([]); // the old symbol's candles must not stay under the new symbol's name (D85)
+      }
       this.#opts.onEvent?.({ type: 'history-error', error, retryInS });
       this.#d.timeout(() => {
         if (gen === this.#gen) this.#loadHistory(retry + 1);
@@ -324,6 +341,7 @@ class WsFeed implements Feed {
           return;
         }
         this.#sink.setHistory(body.bars);
+        this.#shown = this.#symbol;
         this.#loading = false;
         this.#oldest = oldestTime(body.bars);
         this.#exhausted = false;
