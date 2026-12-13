@@ -38,7 +38,7 @@ export interface TickInput { time: number; price: number; volume?: number; seq?:
 export type TickResult = 'applied' | 'duplicate' | 'late-fixed' | 'late-dropped' | 'new-bar' | 'invalid'; // 'invalid': D36
 export interface FeedStatus { state: 'live' | 'connecting' | 'reconnecting' | 'offline'; lastTickAt?: number; retryInS?: number }
 export interface ChartEvents {
-  crosshair: (p: { time: number; bar?: BarView } | null) => void;
+  crosshair: (p: { time: number; bar?: BarView } | null) => void; // another bar, or new values in the hovered bar (D86)
   rangeChange: (r: { from: number; to: number }) => void;
   timeframe: (tf: Timeframe, switchMs: number) => void;   // switchMs measured by the platform layer
 }
@@ -194,7 +194,10 @@ destroy }`. The sink it drives is `{ setHistory, prependHistory, pushBar, pushTi
   a hole over ~48 min keeps its older part hatched until a reload, D74) → `pushBar` each, retrying every 15 s (4 tries) until the page holds the last
   closed minute (REST lags ~25–30 s); also automatic, 30 s after a new live minute: twice per history load (closes
   the seam at the live edge, D55), then whenever the new live minute skipped minutes with no ticks (a quiet symbol
-  or an upstream outage; back-to-back minutes cost no call, D70).
+  or an upstream outage; back-to-back minutes cost no call, D70). Holes that appear while one waits its 30 s (a replay
+  after a reconnect) share that one call: it reaches back to the oldest and waits for the newest closed minute (D84).
+- A failed history load: the same symbol keeps its candles; after a symbol switch the chart is emptied once, so the old
+  symbol's candles never stay under the new name (D85). Both retry.
 - Status: `offline` (+ `retryInS`) while the server has never answered, `reconnecting` once it has (D75).
 - `loadOlder()`: GET 5,000 bars with `end_date` = the oldest loaded bar → `prependHistory` of the older ones; one page
   in flight, cool-down after errors, stops when nothing older exists (`stats().exhausted`, D56).
