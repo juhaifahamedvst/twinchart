@@ -35,6 +35,17 @@ D1–D14 in DECISIONS.md. Add new ones as they happen.
     (rollback = `gcloud secrets versions disable <n> --secret twelvedata-key`). Our own Basic key stays as the older
     version (fallback).
   - The login/password in that email are not needed for the build: don't use them.
+  - **✅ 13:10, in `twinchart\.env` (git + gcloud ignored) and probed (0 credits) [V]:** BTC/USD streams ~1 tick/s
+    (Binance), heartbeats OK; WS timestamps have **minute precision** (all ticks in a minute share one `timestamp`),
+    so our server-side `seq` is required. **Subscribe test: BTC/USD, ETH/USD, EUR/USD, AAPL, SOL/USD, XAU/USD all
+    `success`, 0 fails** (our own Basic key failed ETH pairs), so the host key is a bigger plan. In 40 s: BTC 9,
+    EUR/USD 5, ETH 4 events.
+  - **Use it:** one upstream connection (by design; the host plan's connection limit is unknown [U]) subscribed to
+    **BTC/USD, ETH/USD, SOL/USD** (crypto trades on Sunday) → the server fans out per symbol (`seq` per symbol) → the
+    demo gets a **symbol switcher** ("~1 event per second **per symbol**" in the task). Credit limits for history are
+    unknown [U] → keep the 60 s cache + credit guard.
+  - Load it locally with a relative path (uv splits paths with spaces): from a folder without spaces in the relative
+    path, e.g. `uv run --env-file ../../../../twinchart/.env …` from `labs/`, or `--env-file .env` from `twinchart/`.
 - prepared code allowed? · video format? · judging criteria?: fill in when the hosts answer.
 
 ## Research folded in (12:50–13:05)
