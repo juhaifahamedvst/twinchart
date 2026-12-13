@@ -111,9 +111,13 @@ theirs, and Ctrl/Cmd/Alt shortcuts stay the browser's.
 | Same ticks in any order, with duplicates | Identical candles (open = lowest `seq`, close = highest, high/low = max/min) | `test/bars.test.ts` property test: 200 tick sets × 50 shuffles, run twice |
 | A duplicate `seq` (even an old one from the middle) | No change, counted (`dup 1`) | `bars.test.ts` rule 3 |
 | A late tick ≤ 3 minutes old | Fixes its candle (amber dot, `late-fixed`) | `bars.test.ts` rule 4 |
+| A late tick for a minute that REST already closed | The REST close and volume stay: late → REST and REST → late give the same candle (D71) | `bars.test.ts` rule 5 |
 | A late tick older than that | Quarantined: counted, never painted (no fake "god candle" wicks) | `bars.test.ts` rule 4 |
 | A minute with no ticks | A hatched gap, never a fake bar; the REST backfill fills it when it can (also later in the session, when a live minute skips minutes, D70) | `bars.test.ts`, `frame.test.ts`, `feed.test.ts` backfill + "skips minutes" |
 | The socket drops | Reconnect with `lastSeq` + `epoch` → the server replays exactly the missed ticks; else REST resync | `feed.test.ts`, `server/test_app.py` |
+| The server can't be reached at load | `offline · retrying in N s`, not "reconnecting" (D75) | `feed.test.ts`, `honest.test.ts` |
+| A narrow chart (a phone) | The legend and the badge wrap; no value is cut off (D72) | `text.test.ts` |
+| Nights and weekends without bars (stocks) | Time labels never overlap (D73) | `frame.test.ts` |
 | NaN / Infinity / junk input | `'invalid'`, counted, nothing changes | `bars.test.ts` D36 |
 | 0 bars, a flat price, a 0×0 container | No NaN anywhere | `state.test.ts`, `pricescale.test.ts`, `frame.test.ts` |
 | 5m / 15m / 1h | Exactly the aggregation of the 1-min bars; incremental == from scratch | `test/timeframe.test.ts` |
@@ -142,9 +146,9 @@ Every number here was measured; how is in the last column.
 | What | Number | How |
 |---|---|---|
 | Runtime dependencies | 0 | `npm ls --omit=dev` is empty |
-| Chart bundle (IIFE) | 66.6 KB raw · 17.6 KB gzip · 12.3 KB minified + gzip | `wc -c`, `gzip -9`, `esbuild --minify` (13 Dec 15:21) |
-| Feed adapter (IIFE) | 15.4 KB raw · 4.4 KB gzip · 2.9 KB minified + gzip | same |
-| Tests | 84 node + 16 pytest, all pass | `npm test`, `uv run --directory server pytest -q` |
+| Chart bundle (IIFE) | 66.6 KB raw · 17.6 KB gzip · 12.3 KB minified + gzip | `wc -c`, `gzip -9`, `esbuild --minify` (13 Dec 16:25) |
+| Feed adapter (IIFE) | 15.3 KB raw · 4.4 KB gzip · 2.9 KB minified + gzip | same |
+| Tests | 94 node + 16 pytest, all pass | `npm test`, `uv run --directory server pytest -q` |
 | First load on prod | 5,000 one-minute bars in 1,617 ms cold (server cache empty, so it includes the Twelve Data REST call) · 214 ms warm (server cache) | the feed's `history` event (fetch + parse + `setHistory`), Chrome, 13 Dec 15:25 (ETH/USD cold, BTC/USD warm) |
 | Timeframe switch, 20,000–25,000 bars | 1m→5m 3.2 ms · →1h 1.3 ms · →1m 1.6 ms · →15m 2.0 ms · →1m 0.8 ms | the `timeframe` event: `performance.now()` around the switch + a synchronous paint; prod, Chrome, 13 Dec 15:26, older pages loaded by panning left with the keyboard |
 | Create/destroy | 100× → every `debugStats()` count 0 | the demo's "100× create/destroy" button |
