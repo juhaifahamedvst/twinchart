@@ -1,10 +1,9 @@
 # STATE (update at every checkpoint, then commit, then /clear)
 
-- **Now:** 14:07 · **step 3 done** (ahead of the 14:35 box) → next: **L** (server/app.py + Dockerfile + deploy) ·
-  prod URL: none yet
+- **Now:** 14:24 · **L done** → next: **G** (golden path in prod by 16:30) · prod URL: https://twinchart-817307216482.me-central1.run.app
 - **Decoded by:** the coach window (Hackathon-Prep), 12:15–12:45. `/hackday` was NOT used (its template assumes
   Lightweight Charts + MCP, which the task bans/doesn't ask for).
-- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D41) · RESEARCH.md · STATE.md · code in `src/`, `test/`
+- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D54) · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
 
 - **13:30:** outside review applied (D30–D33): `seenSeq` ring, `prependHistory` + `setOptions`, volume NaN/null,
   client-side-only chaos, canvas zeroing + pointer capture. **Start K now.**
@@ -32,24 +31,34 @@
   `rangeChange`) · Chaos panel. **At T:** F1 badge/open marker/counters UI, F2 ghost (`ghost: []`, `badge: null` in the
   frame today).
 
+## Done at L (14:24) [V]
+- **Server** `server/app.py` (+ `pyproject.toml`, `uv.lock`, 14 pytest): one upstream TD WS (header `X-TD-APIKEY`),
+  `seq` per symbol, `epoch`, 2,000-tick ring, replay/resync, `ping` 15 s, history cache + 60/min guard, synthetic
+  feed (`FEED=synthetic` local default). Serves `/demo` + `/dist`; `/` → `/demo/`.
+- **Feed adapter** `src/feed/` (separate bundle `TwinChartFeed`, 10 KB): buffers ticks during history loads,
+  reconnect with `lastSeq` + `epoch`, 35 s watchdog, resync, `setSymbol`, `drop()` (chaos). 5 node tests.
+- **Demo**: server mode when `/api/symbols` answers (symbol buttons + "Drop socket" + feed line in the footer), else the
+  in-page synthetic feed (`npm run dev` still works).
+- **Docker**: node:26-slim build → python:3.14-slim + uv; local `docker build` + run OK (291 MB).
+- **Secret** `twelvedata-key` v2 = host Pro key (32 bytes, no newline), v1 (Basic) kept enabled. Rollback:
+  `gcloud secrets versions disable 2 --secret twelvedata-key`.
+- **Prod:** https://twinchart-817307216482.me-central1.run.app (revision twinchart-00001-hgk, deployed 14:23). `/health` live, all 5 symbols `subscribed`, `fails=[]`; BTC/ETH/EUR ticking. Chrome: 5,000 bars in 993 ms, live ticks, Drop socket → reconnect 1, 1m→5m 2.0 ms. Logs show no key.
+- Tests: 58 node + 14 pytest; typecheck 0. D49–D54 in DECISIONS.md.
+
 ## Next (in order)
-4. **L** (now → 15:00): `server/app.py` (contracts §4, `FEED=synthetic` default) + Dockerfile (node build stage →
-   python) → LIST → deploy → live BTC/USD at the public URL.
-   - **Upload the host Pro key first (D35): no print, no trailing newline**, from `twinchart\` in PowerShell:
-     ```powershell
-     $key = (Get-Content .env | Where-Object { $_ -match '^TWELVE_DATA_API_KEY=' } | Select-Object -First 1) -replace '^TWELVE_DATA_API_KEY=', ''
-     $tmp = [System.IO.Path]::GetTempFileName()
-     [System.IO.File]::WriteAllBytes($tmp, [System.Text.Encoding]::UTF8.GetBytes($key.Trim()))
-     gcloud secrets versions add twelvedata-key --data-file="$tmp"
-     Remove-Item $tmp -Force
-     ```
-     Keep the older (Basic) version enabled; rollback = `gcloud secrets versions disable <new> --secret twelvedata-key`.
-     Then **LIST**: `gcloud meta list-files-for-upload`, and `.env` must NOT be listed.
-5. **Video hygiene (19:12):** never show `.env` or the host email; close the Gmail/Slack/Secret Manager tabs; `cls` (or a
-   fresh terminal) before recording.
+5. **G** (→ 16:30, golden path in prod):
+   - **Seam gap on load** (seen with the real feed): REST history ends 1–2 min before now → a hatched gap at the live
+     edge. Fix: after the first live minute closes, fetch a small page (`outputsize=5`) and `pushBar` it (the
+     adapter needs `pushBar` in `FeedSink`).
+   - Scroll-left paging: demo calls `prependHistory` on `rangeChange` near the left edge (`end_date` API ready).
+   - Chaos panel (D33): drop (done: `feed.drop()`), duplicate, late, local gap → backfill.
+   - Touch long-press crosshair.
+6. **T** (→ 17:30): F1 badge/open marker/counters UI (`setFeedStatus` already fed by the adapter), F2 ghost.
+7. **Video hygiene (19:12):** never show `.env` or the host email; close the Gmail/Slack/Secret Manager tabs; `cls` (or
+   a fresh terminal) before recording.
 
 ## Decisions log
-D1–D48 in DECISIONS.md. Add new ones as they happen.
+D1–D54 in DECISIONS.md. Add new ones as they happen.
 
 ## Open bugs
 - none yet
