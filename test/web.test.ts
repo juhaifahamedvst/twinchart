@@ -121,6 +121,12 @@ test('touch: Fit and Live are thumb-sized, apart from each other and away from t
   h.destroy();
 });
 
+test('a long-press never selects text: Safari gets its own prefixed properties (D83; not tested on iOS)', async () => {
+  const { h, wrap } = await host({ w: 370, h: 300, pad: 0, definite: true }, true);
+  for (const p of ['user-select', '-webkit-user-select', '-webkit-touch-callout']) assert.equal(wrap.style[p], 'none', p);
+  h.destroy();
+});
+
 test('mouse: Fit and Live stay small, at the bottom right (D80)', async () => {
   const { h, fit, live } = await host({ w: 1000, h: 300, pad: 0, definite: true });
   h.placeButtons(930, 276, true, true);

@@ -71,7 +71,8 @@ export class WebHost {
     const doc = container.ownerDocument;
     this.#wrap = doc.createElement('div');
     this.#wrap.style.cssText =
-      'position:relative;width:100%;height:100%;overflow:hidden;user-select:none;';
+      'position:relative;width:100%;height:100%;overflow:hidden;user-select:none;' +
+      '-webkit-user-select:none;-webkit-touch-callout:none;'; // Safari: a long-press is the crosshair (D83)
     this.#wrap.tabIndex = 0; // keyboard: Tab to the chart, or click it (D66)
     this.#wrap.setAttribute('role', 'application');
     this.#wrap.setAttribute('aria-label', KEY_HELP);
