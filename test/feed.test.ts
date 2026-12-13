@@ -252,6 +252,44 @@ test('feed: after the 2 seam backfills, a live minute that skips minutes (no tic
   h.feed.destroy();
 });
 
+test('feed: a backfill asks for enough rows to fill the whole hole, also on a retry, up to 50 (D74)', async () => {
+  const rows = (url: string): number => Number(/outputsize=(\d+)$/.exec(url)![1]);
+  const h = harness();
+  h.ws().open();
+  await h.reqs[0]!.reply({ bars: [{ ...h.bar, time: 600 }] });
+  h.ws().msg(at(1565, 1)); // 1560: 15 minutes (660..1500) have no bars; 10 rows would leave 6 of them hatched
+  h.advance(30_000);
+  assert.equal(rows(h.reqs[1]!.url), 18, '600..1560 is 17 bars, +1 for a minute that closes meanwhile');
+  await h.reqs[1]!.reply({ bars: [{ ...h.bar, time: 1440 }] }); // REST lags: 1500 is still missing
+  h.ws().msg({ type: 'ping', t: 0 });
+  h.advance(15_000);
+  assert.equal(rows(h.reqs[2]!.url), 18, 'the retry keeps the size');
+  await h.reqs[2]!.reply({ bars: [{ ...h.bar, time: 1500 }] });
+  h.ws().msg(at(1565 + 7200, 2)); // two hours of silence: capped (the server keeps pages of <= 50 rows fresh, D59)
+  h.advance(30_000);
+  assert.equal(rows(h.reqs[3]!.url), 50);
+  h.feed.destroy();
+});
+
+test('feed: never connected = offline; lost after a welcome = reconnecting (PRD failure states 1 and 2, D75)', () => {
+  const h = harness();
+  h.ws().drop(); // the server can't be reached at load
+  assert.deepEqual(h.log.at(-1), ['status', 'offline']);
+  assert.equal(h.feed.stats().state, 'offline');
+  h.advance(500);
+  h.ws().drop(); // still not there
+  assert.deepEqual(h.log.at(-1), ['status', 'offline']);
+  h.advance(1000);
+  assert.equal(FakeSocket.all.length, 3, 'it keeps retrying');
+  h.ws().open();
+  h.ws().msg({ type: 'welcome', epoch: 'e1', replayed: 0, symbol: 'BTC/USD' });
+  h.ws().msg({ type: 'status', upstream: 'live' });
+  assert.deepEqual(h.log.at(-1), ['status', 'live']);
+  h.ws().drop();
+  assert.deepEqual(h.log.at(-1), ['status', 'reconnecting']);
+  h.feed.destroy();
+});
+
 test('feed: a backfill retries every 15 s until REST has the minute that closed', async () => {
   const h = harness();
   h.ws().open();

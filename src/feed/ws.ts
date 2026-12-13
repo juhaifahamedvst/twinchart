@@ -93,6 +93,7 @@ const WATCHDOG_MS = 35_000; // the server pings every 15 s when idle
 const MAX_BUFFER = 5_000;
 const OPEN = 1;
 const BACKFILL_ROWS = 10;
+const BACKFILL_MAX_ROWS = 50; // the server keeps pages of <= 50 rows fresh (10 s cache, D59): a retry needs that
 const BACKFILL_DELAY_MS = 30_000; // Twelve Data REST closes a minute ~25-30 s after it ends (D55)
 const BACKFILL_RETRY_MS = 15_000;
 const BACKFILL_TRIES = 4; // then give up: the next minute or a resync tries again
@@ -214,7 +215,8 @@ class WsFeed implements Feed {
     if (this.#dead) return;
     this.#attempt++;
     const delayS = Math.min(15, 2 ** (this.#attempt - 1)) * (0.5 + this.#random() / 2);
-    this.#status('reconnecting', Math.ceil(delayS));
+    // Never welcomed yet = the server can't be reached: offline (PRD failure state 1, D75).
+    this.#status(this.#epoch === null ? 'offline' : 'reconnecting', Math.ceil(delayS));
     this.#d.timeout(() => {
       this.#reconnects++;
       this.#connect();
@@ -280,8 +282,10 @@ class WsFeed implements Feed {
     if (this.#autoBackfills > 0) this.#autoBackfills--;
     else if (prev === null || b - prev <= 60) return;
     const gen = this.#gen;
+    // Enough rows to reach back to the last bar before the hole (+1: a minute closes while we wait), D74.
+    const rows = prev === null ? BACKFILL_ROWS : Math.min(BACKFILL_MAX_ROWS, Math.max(BACKFILL_ROWS, (b - prev) / 60 + 2));
     this.#d.timeout(() => {
-      if (gen === this.#gen) this.#backfill(b - 60, BACKFILL_TRIES);
+      if (gen === this.#gen) this.#backfill(b - 60, BACKFILL_TRIES, rows);
     }, BACKFILL_DELAY_MS);
   }
 
@@ -362,18 +366,18 @@ class WsFeed implements Feed {
   }
 
   /** `want` = the newest closed minute the page must hold; until it does, retry (REST lags the live feed). */
-  #backfill(want: number | null, tries: number): void {
+  #backfill(want: number | null, tries: number, rows = BACKFILL_ROWS): void {
     if (this.#dead || this.#loading || this.#backfillBusy) return;
     this.#backfillBusy = true;
     const gen = this.#gen;
     const retry = (): void => {
       if (tries > 1 && !this.#dead && gen === this.#gen) {
         this.#d.timeout(() => {
-          if (gen === this.#gen) this.#backfill(want, tries - 1);
+          if (gen === this.#gen) this.#backfill(want, tries - 1, rows);
         }, BACKFILL_RETRY_MS);
       }
     };
-    this.#request(this.#historyUrl(BACKFILL_ROWS))
+    this.#request(this.#historyUrl(rows))
       .done.then(({ ok, body }) => {
         if (this.#dead || gen !== this.#gen) return;
         const bars = ok && Array.isArray(body.bars) ? body.bars : [];
