@@ -147,7 +147,7 @@ Every number here was measured; how is in the last column.
 | What | Number | How |
 |---|---|---|
 | Runtime dependencies | 0 | `npm ls --omit=dev` is empty |
-| Chart bundle (IIFE) | 66.6 KB raw · 17.6 KB gzip · 12.3 KB minified + gzip | `wc -c`, `gzip -9`, `esbuild --minify` (13 Dec 16:25) |
+| Chart bundle (IIFE) | 67.9 KB raw · 18.1 KB gzip · 12.5 KB minified + gzip | `wc -c`, `gzip -9`, `esbuild --minify` (13 Dec 16:35) |
 | Feed adapter (IIFE) | 15.3 KB raw · 4.4 KB gzip · 2.9 KB minified + gzip | same |
 | Tests | 99 node + 16 pytest, all pass | `npm test`, `uv run --directory server pytest -q` |
 | First load on prod | 5,000 one-minute bars in 1,617 ms cold (server cache empty, so it includes the Twelve Data REST call) · 214 ms warm (server cache) | the feed's `history` event (fetch + parse + `setHistory`), Chrome, 13 Dec 15:25 (ETH/USD cold, BTC/USD warm) |
