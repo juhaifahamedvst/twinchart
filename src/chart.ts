@@ -117,7 +117,11 @@ class TwinChart implements Chart {
     this.#data((m) => m.prependHistory(bars), undefined);
   }
   pushTick(tick: TickInput): TickResult {
-    return this.#data((m) => m.pushTick(tick), 'invalid');
+    return this.#data((m) => {
+      const r = m.pushTick(tick);
+      if (r !== 'invalid') m.noteArrival(Date.now() / 1000); // the F1 badge's "last tick N s ago" (D60)
+      return r;
+    }, 'invalid');
   }
   pushBar(bar: BarInput): void {
     this.#data((m) => m.pushBar(bar), undefined);
@@ -144,7 +148,8 @@ class TwinChart implements Chart {
   }
 
   setFeedStatus(s: FeedStatus): void {
-    this.#data((m) => m.setFeed(s), undefined);
+    this.#data((m) => m.setFeed(s, Date.now() / 1000), undefined);
+    this.#host?.startClock(); // "N s ago" must count even when no data arrives (D64)
   }
 
   resize(width?: number, height?: number): void {

@@ -20,6 +20,7 @@ export interface HostHandlers {
 
 const LONG_PRESS_MS = 400; // touch: hold this long without moving → crosshair (D58)
 const LONG_PRESS_SLOP = 8; // px a finger may wobble before the press becomes a pan
+const CLOCK_MS = 1000;
 
 const BUTTON_CSS =
   'position:absolute;z-index:2;padding:4px 10px;font:12px system-ui,sans-serif;border-radius:4px;cursor:pointer;' +
@@ -46,6 +47,7 @@ export class WebHost {
   #rafPending = false;
   #press: { id: number; x: number; y: number; off: () => void } | null = null; // a pending touch long-press
   #crossId: number | null = null; // the touch pointer that drives the crosshair after a long-press
+  #clock = false;
 
   constructor(container: HTMLElement, handlers: HostHandlers, draw: (dirty: number) => void) {
     this.#container = container;
@@ -113,6 +115,17 @@ export class WebHost {
       this.#dirty = 0;
       this.#draw(d);
     });
+  }
+
+  /** A 1 s overlay redraw (the F1 badge counts seconds). Idempotent; in the Disposer, so destroy() stops it (D64). */
+  startClock(): void {
+    if (this.#clock || this.disposer.disposed) return;
+    this.#clock = true;
+    const tick = (): void => {
+      this.requestDraw(DIRTY_OVERLAY);
+      this.disposer.timeout(tick, CLOCK_MS);
+    };
+    this.disposer.timeout(tick, CLOCK_MS);
   }
 
   /** Explicit size, or re-measure the container. */

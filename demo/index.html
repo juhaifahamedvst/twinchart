@@ -224,6 +224,19 @@
         tfBtns.push(b);
         tfs.appendChild(b);
       }
+      // F2: cycle the higher-timeframe ghost (1h → 15m → off), a live option (setOptions, D31).
+      const ghosts = [[3600, 'Ghost: 1h'], [900, 'Ghost: 15m'], [null, 'Ghost: off']];
+      let gi = 0;
+      const ghostBtn = document.createElement('button');
+      ghostBtn.textContent = ghosts[0][1];
+      ghostBtn.title = 'F2: the bigger candle drawn faintly behind the candles (only above the current timeframe)';
+      ghostBtn.onclick = () => {
+        gi = (gi + 1) % ghosts.length;
+        chart.setOptions({ htfGhost: ghosts[gi][0] });
+        ghostBtn.textContent = ghosts[gi][1];
+      };
+      tfs.appendChild(ghostBtn);
+
       let lastSwitch = '';
       const bindEvents = (c) => c.on('timeframe', (tf, ms) => (lastSwitch = `${tf / 60}m switch ${ms.toFixed(1)} ms`));
       bindEvents(chart);

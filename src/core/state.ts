@@ -34,6 +34,10 @@ export class ChartModel {
   #range: PriceRange | null = null;
   #cross: { x: number; y: number } | null = null;
   #feed: FeedStatus = { state: 'connecting' };
+  /** Set once the app calls setFeedStatus: no badge before that (D60). */
+  #feedSet = false;
+  #feedAt = 0;
+  #lastArrival: number | null = null;
   #timeZone: string | undefined;
   #htfGhost: Timeframe | null;
 
@@ -42,7 +46,7 @@ export class ChartModel {
     this.#cache = new TimeframeCache(this.#store);
     this.#tf = isTimeframe(opts.timeframe) ? opts.timeframe : 60;
     this.#timeZone = opts.timeZone;
-    this.#htfGhost = opts.htfGhost === undefined ? 3600 : opts.htfGhost;
+    this.#htfGhost = opts.htfGhost === undefined ? 3600 : isTimeframe(opts.htfGhost) ? opts.htfGhost : null;
   }
 
   get tf(): Timeframe {
@@ -103,12 +107,26 @@ export class ChartModel {
   setOptions(patch: Partial<ChartOptions>): void {
     if ('timeZone' in patch) this.#timeZone = patch.timeZone;
     if (patch.lateWindowBuckets !== undefined) this.#store.setLateWindow(patch.lateWindowBuckets);
-    if ('htfGhost' in patch) this.#htfGhost = patch.htfGhost ?? null;
+    if ('htfGhost' in patch) this.#htfGhost = isTimeframe(patch.htfGhost) ? patch.htfGhost : null;
     if (patch.timeframe !== undefined) this.setTimeframe(patch.timeframe);
   }
 
-  setFeed(s: FeedStatus): void {
+  /** The adapter's connection state; `nowSec` = when it was set (for the retry countdown). */
+  setFeed(s: FeedStatus, nowSec: number): void {
     this.#feed = { ...s };
+    this.#feedSet = true;
+    this.#feedAt = nowSec;
+  }
+
+  /** A tick reached the chart at `nowSec` (the platform's clock; the core never reads one). */
+  noteArrival(nowSec: number): void {
+    if (Number.isFinite(nowSec)) this.#lastArrival = nowSec;
+  }
+
+  /** The F2 ghost series: only when its timeframe is above the current one. */
+  #ghostSeries(): SeriesView | null {
+    const g = this.#htfGhost;
+    return g !== null && g > this.#tf ? this.#cache.get(g) : null;
   }
 
   // ---- size + gestures (pure math in timescale.ts) ----
@@ -154,7 +172,11 @@ export class ChartModel {
       prevRange: this.#range,
       crosshair: this.#cross,
       timeZone: this.#timeZone,
-      feed: this.#feed,
+      feed: this.#feedSet ? this.#feed : null,
+      feedAt: this.#feedAt,
+      lastArrival: this.#lastArrival,
+      counters: this.#store.counters,
+      ghost: this.#ghostSeries(),
       nowSec,
     };
     let out = buildFrame(input);

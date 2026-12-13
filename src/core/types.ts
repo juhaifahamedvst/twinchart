@@ -57,6 +57,8 @@ export interface Theme {
   down: string;
   crosshair: string;
   gap: string;
+  /** F1 badge "warn" tone and the late-fixed dot. */
+  warn: string;
   lastPrice: string;
   font: string;
 }

@@ -14,7 +14,7 @@ export interface ChartOptions {
   theme?: Partial<Theme>;
   lateWindowBuckets?: number;       // K, default 3: how far back a late tick may still fix a bar
   maxBars?: number;                 // cap on stored base bars, default 50_000 (oldest dropped)
-  htfGhost?: Timeframe | null;      // F2: higher-timeframe ghost, default 3600 when tf=60, null = off
+  htfGhost?: Timeframe | null;      // F2: higher-timeframe ghost, default 3600, drawn only when above the current tf; null = off
 }
 
 export interface Chart {
@@ -24,7 +24,7 @@ export interface Chart {
   pushBar(bar: BarInput): void;           // idempotent upsert by time (REST backfill, closed bars)
   setTimeframe(tf: Timeframe): void;      // instant, derived from base bars; keeps the time window in view
   setOptions(patch: Partial<ChartOptions>): void; // live toggles: htfGhost, theme, timeZone, lateWindowBuckets (D31)
-  setFeedStatus(s: FeedStatus): void;     // F1 badge: the adapter tells the chart the connection state
+  setFeedStatus(s: FeedStatus): void;     // F1 badge: the adapter tells the chart the connection state (no badge until the first call, D60)
   resize(width?: number, height?: number): void; // explicit size, or re-measure the container
   on<E extends keyof ChartEvents>(e: E, cb: ChartEvents[E]): () => void; // returns unsubscribe
   getState(): ChartSnapshot;              // headless JSON: visible range, visible OHLC summary, gaps, health
@@ -67,8 +67,20 @@ export interface ChartEvents {
 - **Change log** (D39): the store keeps a `revision` and the min changed time per revision; a derived series
   re-aggregates from the earliest changed bucket. Structural changes (setHistory, prepend, maxBars drop) = full rebuild.
 - **RenderModel** (`frame.ts` output, plain data, the Flutter seam): `{ width, height, candles: {x, wTop, wBottom, oY,
-  cY, w, up, provenance}[], gaps: {x}[], ghost: {x1, x2, oY, hY, lY, cY, up}[], grid: {y, label}[], timeLabels: {x,
-  label}[], lastPrice: {y, label} | null, crosshair: {...} | null, badge: {...} | null }`.
+  cY, w, up, provenance}[], gaps: {x}[], ghost: {x1, x2, oY, hY, lY, cY, up, forming}[], grid: {y, label}[],
+  timeLabels: {x, label}[], lastPrice: {y, label} | null, crosshair: {...} | null, legend, ghostLegend,
+  badge: {text, tone: 'ok'|'warn'|'bad'} | null, counters: string | null }`.
+- **F1 badge** (`badgeFor`, pure, D60–D61). Last tick = the newest of `FeedStatus.lastTickAt` and the chart's own arrival
+  time (the platform passes `Date.now()`; the core never reads a clock):
+  `live` → `live` (< 5 s) · `live · last tick N s ago` (≤ 60 s) · `connected · no trades for N min (market may be
+  closed)` (> 60 s, warn); `connecting…` (warn); `reconnecting · last tick N s ago · retry in N s` (warn);
+  `offline · retrying in N s` (bad). The retry counts down from when the status was set. A 1 s overlay redraw runs
+  only after the first `setFeedStatus` (D64).
+- **F1 counters pill:** the non-zero counters, e.g. `dup 1 · late-fixed 2 · quarantined 1 · invalid 1`.
+- **F1 marks (D62):** the `open` candle gets a dashed box; `late-fixed` candles a small dot (`Theme.warn`).
+- **F2 ghost (D63):** one ghost per higher-tf bar overlapping the view; `x1..x2` = the candles of its bucket on the
+  index axis; the forming one (the last bucket, not over by the clock) reaches to where its last bar will be. Never
+  part of the autoscale (rule 10). `ghostLegend` = the ghost bar holding the legend bar (`1h  O … · forming|closed`).
 
 ## 3. Merge rules (the heart; every rule has a test)
 

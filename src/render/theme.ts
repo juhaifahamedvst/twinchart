@@ -9,6 +9,7 @@ export const DEFAULT_THEME: Theme = {
   down: '#ef5350',
   crosshair: 'rgba(214,219,225,0.55)',
   gap: 'rgba(255,183,77,0.35)',
+  warn: '#ffb74d',
   lastPrice: '#d6dbe1',
   font: '12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
 };

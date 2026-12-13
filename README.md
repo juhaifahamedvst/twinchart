@@ -7,6 +7,21 @@ browser, a Canvas 2D renderer, and a thin web layer. 0 runtime dependencies.
 - **Live demo:** https://twinchart-817307216482.me-central1.run.app (live BTC/USD, ETH/USD, SOL/USD, EUR/USD, AAPL)
 - Why each choice was made: [`DECISIONS.md`](DECISIONS.md) · API and rules: [`contracts.md`](contracts.md)
 
+## Two things beyond a plain candle chart
+
+- **F1 Honest candles:** you can see whether the chart is true right now. A status badge (`live`, `live · last tick
+  12 s ago`, `connected · no trades for 3 min (market may be closed)`, `reconnecting · last tick 9 s ago · retry in
+  4 s`); missing minutes drawn as hatched gaps, never hidden; the forming candle in a dashed box; a dot under a
+  candle that a late tick fixed; a counters pill (`dup 1 · quarantined 1`) for duplicates and too-late ticks that were
+  not painted; the legend says where each bar came from (`history`, `live ticks`, `fixed by a late tick`, `forming`).
+- **F2 HTF ghost:** the 1-hour (or 15-min) candle drawn faintly behind the 1-min candles, plus its own legend row.
+  The forming hour's box reaches to where the hour ends, so you see where you are inside the bigger candle and how
+  much of it is left, without switching timeframe. It never changes the price scale. `setOptions({ htfGhost: 900 })`,
+  or `null` to turn it off.
+
+Try the Chaos buttons in the demo (Drop socket, Duplicate, Reorder, Late, Too late, Gap): each fault is client-side
+only and the candles end up the same as with no fault.
+
 ## Run locally
 
 ```sh
