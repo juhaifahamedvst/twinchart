@@ -21,8 +21,21 @@
    - a no-DOM test: grep `src/core` for `window|document|HTMLElement|requestAnimationFrame|setTimeout` = 0.
 3. 13:30–14:20: `timescale.ts`, `pricescale.ts`, `state.ts`, `frame.ts` (+ tests) → `render/canvas.ts` + `index.ts`
    `createChart` on a synthetic in-page feed → `demo/index.html` on localhost:8077.
+   - pricescale tests (D34): 0 bars, 1 flat bar (O=H=L=C=200.0), 50 identical flat bars → every Y finite, labels valid.
 4. **L** 14:20–15:00: `server/app.py` (contracts §4, `FEED=synthetic` default) + Dockerfile (node build stage →
    python) → LIST → deploy → live BTC/USD at the public URL.
+   - **Upload the host Pro key first (D35): no print, no trailing newline**, from `twinchart\` in PowerShell:
+     ```powershell
+     $key = (Get-Content .env | Where-Object { $_ -match '^TWELVE_DATA_API_KEY=' } | Select-Object -First 1) -replace '^TWELVE_DATA_API_KEY=', ''
+     $tmp = [System.IO.Path]::GetTempFileName()
+     [System.IO.File]::WriteAllBytes($tmp, [System.Text.Encoding]::UTF8.GetBytes($key.Trim()))
+     gcloud secrets versions add twelvedata-key --data-file="$tmp"
+     Remove-Item $tmp -Force
+     ```
+     Keep the older (Basic) version enabled; rollback = `gcloud secrets versions disable <new> --secret twelvedata-key`.
+     Then **LIST**: `gcloud meta list-files-for-upload`, and `.env` must NOT be listed.
+5. **Video hygiene (19:12):** never show `.env` or the host email; close the Gmail/Slack/Secret Manager tabs; `cls` (or a
+   fresh terminal) before recording.
 
 ## Decisions log
 D1–D14 in DECISIONS.md. Add new ones as they happen.

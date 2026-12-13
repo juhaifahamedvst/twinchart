@@ -96,6 +96,9 @@ export interface ChartEvents {
    time, not by index) (D15).
 10. **Autoscale:** the price range = the min low / max high of the **visible candles only** (+ padding). The HTF ghost
     and overlays never change it (D20). It expands at once and shrinks lazily (no jumps); no animation (D18).
+    **Empty/flat guard (D34):** 0 visible bars → `priceRange = null`, an empty-state message, no math (no NaN).
+    `max === min` (one bar, or a closed market with identical prices) → pad ±0.5% of the price (`pad = |p| * 0.005`),
+    or use [-1, 1] if the price is 0. Every Y coordinate and axis label must be finite.
 
 ## 3b. Gesture math (pure core functions, D23)
 
@@ -120,6 +123,8 @@ touch, the OHLC readout goes to the top legend, never under the finger (D22).
   - if `epoch` differs or `lastSeq` is older than the ring buffer: `{ "type": "resync" }` → the client re-fetches
     history and merges (idempotent).
   - `{ "type": "status", "upstream": "live"|"reconnecting" }` when the upstream changes.
+- The server reads `TWELVE_DATA_API_KEY` and **strips** whitespace/newlines (defence in depth: a trailing newline breaks
+  the auth header, as on Fri 11 Dec) (D35).
 - Upstream: one Twelve Data WS (`wss://ws.twelvedata.com/v1/quotes/price`), subscribe to all `SYMBOLS`, wait for
   `subscribe-status` (record `success`/`fails` per symbol), heartbeat every 10 s, reconnect with backoff + jitter.
   Each `price` event gets `seq += 1` **per symbol**. Ring buffer: the last 2,000 ticks per symbol. `epoch` = the server

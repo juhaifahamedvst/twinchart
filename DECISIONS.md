@@ -68,5 +68,8 @@ An outside review (`TwinChart_4_Contract_Fixes.md`, from the owner) found 4 cont
 Also taken: `canvas.width = canvas.height = 0` in `destroy()` (frees backing memory across 100× create/destroy) and
 `setPointerCapture` on drag start (edge-safe drags).
 
+| D34 | Empty/flat price range | 0 bars → `priceRange = null` + an empty state; `max === min` → ±0.5% padding ([-1, 1] at price 0); tested with 0, 1 and 50 flat bars | Plain `(p-min)/(max-min)` | Divide by zero → NaN/Infinity Y breaks rendering; likely on Sunday (AAPL and EUR/USD are closed) | Outside note `TwinChart_Sunday_Build_Reminders.md`, checked: contracts rule 10 had no guard |
+| D35 | Key upload | Secret Manager version written with no trailing newline (`WriteAllBytes` of the trimmed key), never printed; the server also strips the key; the old version kept for rollback | `echo`/`Set-Content` (adds CRLF) | A trailing newline breaks the `Authorization` header | The same bug was caught in the Fri dry-run [V `2026-12-11-prod-dry-run.md` l.67] |
+
 ## Tried and changed (fill in during the build)
 - …
