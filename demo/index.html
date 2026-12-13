@@ -92,11 +92,9 @@
               if (b === chaos.gapMinute) return 'applied';
               if (b > chaos.gapMinute) {
                 chaos.gapMinute = null;
-                note('Gap: a whole minute is empty → hatched gap. Backfill in 8 s…');
-                later(() => {
-                  chaos.gapFill = true;
-                  feed.backfill();
-                }, 8000);
+                chaos.gapFill = true;
+                note('Gap: a whole minute is empty → hatched gap. REST backfill (retries until REST has it)…');
+                later(() => feed.backfill(), 0);
               }
             }
             if (chaos.lateArmed) {
@@ -136,8 +134,11 @@
             setTimeout(maybePage, 0); // still near the edge (zoomed far out)? fetch the next page
           }
           if (e.type === 'backfill' && chaos.gapFill) {
-            chaos.gapFill = false;
-            note(`Gap: REST backfill upserted ${e.bars} bars → gaps in view ${chart.getState().gaps.length}`);
+            chaos.gapFill = !e.complete;
+            const g = chart.getState().gaps.length;
+            note(e.complete
+              ? `Gap: REST backfill upserted ${e.bars} bars → gaps in view ${g}`
+              : `Gap: REST doesn't have that minute yet (it lags ~30 s) → retry in 15 s · gaps in view ${g}`);
           }
         };
         feed = TwinChartFeed.createFeed(sink, { server: location.origin, symbol: symbols[0], onEvent });

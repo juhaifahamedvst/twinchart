@@ -205,24 +205,42 @@ test('feed: a new live minute after history triggers a small REST backfill (2 pe
   h.ws().open();
   h.ws().msg({ type: 'welcome', epoch: 'e1', replayed: 0, symbol: 'BTC/USD' });
   await h.reqs[0]!.reply({ bars: [{ ...h.bar, time: 600 }] }); // history ends at 600
-  h.ws().msg(at(725, 1)); // bucket 720 > 600: the seam → backfill in 5 s
-  assert.equal(h.reqs.length, 1, 'not at once: REST needs a moment to close the minute');
-  h.advance(5000);
+  h.ws().msg(at(725, 1)); // bucket 720 > 600: the seam (660 missing) → backfill in 30 s
+  h.advance(29_999);
+  assert.equal(h.reqs.length, 1, 'not at once: REST closes a minute ~25-30 s late');
+  h.advance(1);
   assert.equal(h.reqs.length, 2);
   assert.match(h.reqs[1]!.url, /symbol=BTC%2FUSD&interval=1min&outputsize=10$/);
   await h.reqs[1]!.reply({ bars: [{ ...h.bar, time: 660 }, { ...h.bar, time: 720 }] });
   assert.deepEqual(h.log.filter((x) => x[0] === 'bar'), [['bar', 660], ['bar', 720]]);
   h.ws().msg(at(730, 2)); // same minute: nothing
-  h.ws().msg(at(790, 3)); // the next minute closes: backfill #2
-  h.advance(5000);
+  h.ws().msg(at(790, 3)); // 720 closed: backfill #2
+  h.advance(30_000);
   assert.equal(h.reqs.length, 3);
-  await h.reqs[2]!.reply({ bars: [] });
+  await h.reqs[2]!.reply({ bars: [{ ...h.bar, time: 720 }] });
   h.ws().msg(at(850, 4)); // a third rollover: no more automatic backfills
-  h.advance(5000);
+  h.advance(30_000);
   assert.equal(h.reqs.length, 3);
   assert.equal(h.feed.stats().backfills, 2);
   h.feed.backfill(); // the public one still works (Chaos "Gap")
   assert.equal(h.reqs.length, 4);
+  h.feed.destroy();
+});
+
+test('feed: a backfill retries every 15 s until REST has the minute that closed', async () => {
+  const h = harness();
+  h.ws().open();
+  await h.reqs[0]!.reply({ bars: [{ ...h.bar, time: 600 }] });
+  h.ws().msg(at(725, 1)); // 660 must be filled
+  h.advance(30_000);
+  await h.reqs[1]!.reply({ bars: [{ ...h.bar, time: 600 }] }); // REST still lags: newest is 600
+  h.ws().msg({ type: 'ping', t: 0 }); // keep the socket alive past the 35 s watchdog
+  h.advance(15_000);
+  assert.equal(h.reqs.length, 3, 'retried');
+  await h.reqs[2]!.reply({ bars: [{ ...h.bar, time: 600 }, { ...h.bar, time: 660 }] });
+  h.advance(15_000);
+  assert.equal(h.reqs.length, 3, 'complete: no more retries');
+  assert.deepEqual(h.log.filter((x) => x[0] === 'bar').at(-1), ['bar', 660]);
   h.feed.destroy();
 });
 

@@ -164,7 +164,8 @@ Optional feed adapter (D51), a separate bundle so the chart API stays as in §1:
 `dist/twinchart-feed.iife.js` (global `TwinChartFeed`), `dist/feed/index.d.ts`:
 `createFeed(chart, { server, symbol, outputsize?, onEvent? })` → `{ setSymbol, drop, backfill, loadOlder, stats,
 destroy }`. The sink it drives is `{ setHistory, prependHistory, pushBar, pushTick, setFeedStatus }` (a Chart fits).
-- `backfill()`: GET the last 10 bars → `pushBar` each; also automatic, 5 s after a new live minute, twice per history
-  load (closes the seam at the live edge, D55).
+- `backfill()`: GET the last 10 bars → `pushBar` each, retrying every 15 s (4 tries) until the page holds the last
+  closed minute (REST lags ~25–30 s); also automatic, 30 s after a new live minute, twice per history load (closes
+  the seam at the live edge, D55).
 - `loadOlder()`: GET 5,000 bars with `end_date` = the oldest loaded bar → `prependHistory` of the older ones; one page
   in flight, cool-down after errors, stops when nothing older exists (`stats().exhausted`, D56).

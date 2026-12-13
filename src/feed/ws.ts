@@ -34,7 +34,7 @@ export type FeedEvent =
   | ServerMessage
   | { type: 'history'; bars: number; ms: number }
   | { type: 'history-error'; error: string; retryInS: number }
-  | { type: 'backfill'; bars: number }
+  | { type: 'backfill'; bars: number; complete: boolean }
   | { type: 'older'; bars: number; exhausted: boolean };
 
 export interface FeedOptions {
@@ -80,7 +80,8 @@ export interface Feed {
   stats(): FeedStats;
   /** Chaos (client-side only, D33): close this browser's socket → a real reconnect with hello{lastSeq} → replay. */
   drop(): void;
-  /** REST backfill: upsert the last 10 one-minute bars (closes a seam or a local gap; rule 5). */
+  /** REST backfill: upsert the last 10 one-minute bars (closes a seam or a local gap; rule 5). Retries every 15 s
+   * (4 tries) until the page holds the last closed minute. */
   backfill(): void;
   /** Scroll-left paging: prepend up to 5,000 bars before the oldest loaded one. One page in flight at a time. */
   loadOlder(): void;
@@ -92,7 +93,9 @@ const WATCHDOG_MS = 35_000; // the server pings every 15 s when idle
 const MAX_BUFFER = 5_000;
 const OPEN = 1;
 const BACKFILL_ROWS = 10;
-const BACKFILL_DELAY_MS = 5_000; // let REST close the minute first
+const BACKFILL_DELAY_MS = 30_000; // Twelve Data REST closes a minute ~25-30 s after it ends (D55)
+const BACKFILL_RETRY_MS = 15_000;
+const BACKFILL_TRIES = 4; // then give up: the next minute or a resync tries again
 const AUTO_BACKFILLS = 2; // per history load: the seam, then the first full live minute
 const PAGE_ROWS = 5_000;
 
@@ -275,7 +278,7 @@ class WsFeed implements Feed {
     this.#autoBackfills--;
     const gen = this.#gen;
     this.#d.timeout(() => {
-      if (gen === this.#gen) this.backfill();
+      if (gen === this.#gen) this.#backfill(b - 60, BACKFILL_TRIES);
     }, BACKFILL_DELAY_MS);
   }
 
@@ -352,17 +355,33 @@ class WsFeed implements Feed {
 
   // ---------- public ----------
   backfill(): void {
+    this.#backfill(this.#lastBucket === null ? null : this.#lastBucket - 60, BACKFILL_TRIES);
+  }
+
+  /** `want` = the newest closed minute the page must hold; until it does, retry (REST lags the live feed). */
+  #backfill(want: number | null, tries: number): void {
     if (this.#dead || this.#loading || this.#backfillBusy) return;
     this.#backfillBusy = true;
     const gen = this.#gen;
+    const retry = (): void => {
+      if (tries > 1 && !this.#dead && gen === this.#gen) {
+        this.#d.timeout(() => {
+          if (gen === this.#gen) this.#backfill(want, tries - 1);
+        }, BACKFILL_RETRY_MS);
+      }
+    };
     this.#request(this.#historyUrl(BACKFILL_ROWS))
       .done.then(({ ok, body }) => {
-        if (this.#dead || gen !== this.#gen || !ok || !Array.isArray(body.bars)) return;
-        for (const b of body.bars) this.#sink.pushBar(b); // idempotent upsert by time (rule 5)
-        this.#backfills++;
-        this.#opts.onEvent?.({ type: 'backfill', bars: body.bars.length });
+        if (this.#dead || gen !== this.#gen) return;
+        const bars = ok && Array.isArray(body.bars) ? body.bars : [];
+        for (const b of bars) this.#sink.pushBar(b); // idempotent upsert by time (rule 5)
+        if (bars.length) this.#backfills++;
+        const newest = newestTime(bars);
+        const complete = want === null || (newest !== null && newest >= want);
+        this.#opts.onEvent?.({ type: 'backfill', bars: bars.length, complete });
+        if (!complete) retry();
       })
-      .catch(() => {}) // best effort: the next minute or a resync tries again
+      .catch(() => retry())
       .finally(() => {
         this.#backfillBusy = false;
       });
