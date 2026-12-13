@@ -21,9 +21,18 @@
     <span id="source">loading ·</span>
     <span id="symbols"></span>
     <span id="tfs"></span>
-    <button id="drop" hidden>Drop socket</button>
     <button id="stress">100× create/destroy</button>
     <span id="stressOut"></span>
+  </header>
+  <header id="chaos" hidden>
+    <b title="Faults injected in this browser only; the shared upstream feed is never touched (D33)">Chaos</b>
+    <button id="cDrop" title="Close this browser's socket: reconnect with lastSeq, the server replays what was missed">Drop socket</button>
+    <button id="cDup" title="Re-push the last tick with the same seq">Duplicate</button>
+    <button id="cReorder" title="Hold the next 5 ticks, deliver them in reverse">Reorder 5</button>
+    <button id="cLate" title="Hold the next real tick 70 s: it lands in an older minute">Late</button>
+    <button id="cTooLate" title="A tick 5 minutes back: older than the late window, so quarantined">Too late</button>
+    <button id="cGap" title="Lose every tick until a whole minute is empty, then REST backfill">Gap → backfill</button>
+    <span id="chaosOut"></span>
   </header>
   <div id="chart"></div>
   <footer id="status"></footer>
@@ -55,16 +64,77 @@
         source.textContent = 'server feed ·';
         let replayed = 0;
         let historyNote = '';
+        let olderNote = '';
+        const chaosOut = document.getElementById('chaosOut');
+        const note = (s) => (chaosOut.textContent = s);
+
+        // Chaos sink (client-side only, D33/D57): sits between the feed adapter and the chart. Neither knows it
+        // exists, and the shared upstream is never touched. Real ticks are held, reordered or lost here.
+        const chaos = { last: null, hold: 0, held: [], lateArmed: false, gapUntil: 0, gapFill: false, timers: new Set() };
+        const later = (fn, ms) => {
+          const id = setTimeout(() => (chaos.timers.delete(id), fn()), ms);
+          chaos.timers.add(id);
+        };
+        const resetChaos = () => {
+          for (const id of chaos.timers) clearTimeout(id);
+          Object.assign(chaos, { last: null, hold: 0, held: [], lateArmed: false, gapUntil: 0, gapFill: false, timers: new Set() });
+          note('');
+        };
+        const sink = {
+          setHistory: (b) => chart.setHistory(b),
+          prependHistory: (b) => chart.prependHistory(b),
+          pushBar: (b) => chart.pushBar(b),
+          setFeedStatus: (s) => chart.setFeedStatus(s),
+          pushTick: (t) => {
+            if (Date.now() < chaos.gapUntil) return 'applied'; // Gap: lost on the way
+            if (chaos.lateArmed) {
+              chaos.lateArmed = false;
+              note(`Late: holding seq ${t.seq} for 70 s…`);
+              later(() => note(`Late: seq ${t.seq} delivered 70 s late → ${chart.pushTick(t)}`), 70000);
+              return 'applied';
+            }
+            if (chaos.hold > 0) {
+              chaos.held.push(t);
+              if (--chaos.hold === 0) {
+                const rs = chaos.held.reverse().map((x) => chart.pushTick(x));
+                chaos.held = [];
+                note(`Reorder: 5 ticks delivered in reverse → ${rs.join(', ')} (same candle: merge is commutative)`);
+              }
+              return 'applied';
+            }
+            chaos.last = t;
+            return chart.pushTick(t);
+          },
+        };
+
+        // Scroll-left paging: near the oldest loaded bar, ask the adapter for the page before it (D56).
+        const maybePage = () => {
+          const f = feed.stats();
+          const s = chart.getState();
+          if (f.oldest !== null && !f.exhausted && s.visible && s.visible.from - f.oldest < 100 * s.tf) feed.loadOlder();
+        };
+        chart.on('rangeChange', maybePage);
+
         const onEvent = (e) => {
           if (e.type === 'welcome') replayed = e.replayed;
           if (e.type === 'history') historyNote = `history ${e.bars} bars in ${Math.round(e.ms)} ms`;
           if (e.type === 'history-error') historyNote = `history failed (${e.error}), retry in ${e.retryInS} s`;
+          if (e.type === 'older') {
+            olderNote = e.exhausted ? 'start of data' : `+${e.bars} older bars`;
+            setTimeout(maybePage, 0); // still near the edge (zoomed far out)? fetch the next page
+          }
+          if (e.type === 'backfill' && chaos.gapFill) {
+            chaos.gapFill = false;
+            note(`Gap: REST backfill upserted ${e.bars} bars → gaps in view ${chart.getState().gaps.length}`);
+          }
         };
-        feed = TwinChartFeed.createFeed(chart, { server: location.origin, symbol: symbols[0], onEvent });
+        feed = TwinChartFeed.createFeed(sink, { server: location.origin, symbol: symbols[0], onEvent });
         feedInfo = () => {
           const f = feed.stats();
+          const old = f.oldest ? new Date(f.oldest * 1000).toISOString().slice(0, 16).replace('T', ' ') : '–';
           return `feed ${f.state} · ${f.symbol} · lastSeq ${f.lastSeq} · replayed ${replayed} · ` +
-            `reconnects ${f.reconnects} · resyncs ${f.resyncs} · ${historyNote}\n`;
+            `reconnects ${f.reconnects} · resyncs ${f.resyncs} · backfills ${f.backfills} · ` +
+            `oldest ${old} UTC · pages ${f.pages} ${olderNote} · ${historyNote}\n`;
         };
         const box = document.getElementById('symbols');
         const btns = symbols.map((sym, i) => {
@@ -72,15 +142,50 @@
           b.textContent = sym;
           b.className = i === 0 ? 'on' : '';
           b.onclick = () => {
+            resetChaos(); // a held tick must never land on another symbol
+            olderNote = '';
             feed.setSymbol(sym);
             btns.forEach((x) => (x.className = x === b ? 'on' : ''));
           };
           box.appendChild(b);
           return b;
         });
-        const drop = document.getElementById('drop');
-        drop.hidden = false;
-        drop.onclick = () => feed.drop();
+
+        document.getElementById('chaos').hidden = false;
+        document.getElementById('cDrop').onclick = () => {
+          feed.drop();
+          note('Drop: socket closed → reconnect with lastSeq → the server replays the missed ticks');
+        };
+        document.getElementById('cDup').onclick = () => {
+          if (!chaos.last) return note('Duplicate: no live tick yet');
+          note(`Duplicate: seq ${chaos.last.seq} again → ${chart.pushTick(chaos.last)}`);
+        };
+        document.getElementById('cReorder').onclick = () => {
+          chaos.hold = 5;
+          chaos.held = [];
+          note('Reorder: holding the next 5 ticks…');
+        };
+        document.getElementById('cLate').onclick = () => {
+          chaos.lateArmed = true;
+          note('Late: waiting for the next tick…');
+        };
+        document.getElementById('cTooLate').onclick = () => {
+          if (!chaos.last) return note('Too late: no live tick yet');
+          const r = chart.pushTick({ time: chaos.last.time - 5 * 60, price: chaos.last.price });
+          note(`Too late: a tick 5 minutes back → ${r} (counted, never painted)`);
+        };
+        document.getElementById('cGap').onclick = () => {
+          const end = (Math.floor(Date.now() / 60000) + 2) * 60000; // lose ticks until a whole minute is empty
+          chaos.gapUntil = end;
+          note(`Gap: losing every tick for ${Math.round((end - Date.now()) / 1000)} s, then REST backfill…`);
+          later(() => {
+            note('Gap: a whole minute is empty → hatched gap. Backfill in 8 s…');
+            later(() => {
+              chaos.gapFill = true;
+              feed.backfill();
+            }, 8000);
+          }, end - Date.now() + 2000);
+        };
       }
 
       // Local mode (npm run dev): an in-page random walk with a server-style seq.

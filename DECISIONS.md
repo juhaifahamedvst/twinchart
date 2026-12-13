@@ -112,6 +112,18 @@ Measured locally [V 14:20]: real feed (our Basic key, BTC/USD only, D26): `subsc
 5,000 bars of history in 1,054 ms in the browser; synthetic: Drop socket → reconnect 1, replayed 1; server restart →
 new epoch → resync → live; `/health` clients back to 1 (old sockets cleaned).
 
+## Added during step G: golden path (13 Dec, 14:30–)
+
+| # | Decision | Chose | Rejected | Why | Evidence |
+|---|---|---|---|---|---|
+| D55 | The seam at the live edge on load | The feed adapter backfills the **last 10 one-minute bars** over REST (`pushBar` each, rule 5), **5 s after a new live minute starts**, **twice per history load** (the seam, then the first full live minute); `backfill()` is public | Refetching the whole 5,000-bar history; leaving the gap (honest but looks broken); fetching at once (REST hasn't closed the minute yet) | REST history ends 1–2 min before now (60 s cache + upstream lag), so the first live bar sat after a hatched gap. 2 small calls per load cost ~2 credits; closed markets send no ticks → no calls | Test "a new live minute after history triggers a small REST backfill (2 per load) → pushBar" [V] |
+| D56 | Scroll-left paging | `loadOlder()` in the adapter: `end_date` = **the oldest bar itself**, keep only bars older than it, `prependHistory`; one page in flight; after an error wait `retryInS`; a page with nothing older sets `exhausted` | Paging code in the demo page (every app would rewrite it); `end_date` = oldest − 60 s | If `end_date` were exclusive, oldest − 60 would skip a minute = a **fake gap**; an overlap is filtered for free. Panning fires `rangeChange` many times, so the cool-down stops request storms | 3 tests (end_date, overlap filter, in-flight, exhausted, cool-down, stale page after a symbol switch, destroy aborts) [V]. Chrome (local, synthetic): 4 pages, older page ends exactly at the old oldest bar, 0 holes, then "start of data" and no more requests [V 14:33] |
+| D57 | Where chaos lives | A **sink wrapper in the demo**, between the adapter and the chart (`pushTick` passes through a filter). Late = a **real** tick held 70 s; Too late = a tick 5 min back without `seq`; Gap = lose ticks until a whole minute is empty (60–120 s), then `backfill()` | Chaos methods on the chart or the adapter (test-only code in the library); server faults (D33) | The library stays clean; the faults are real browser-side faults (held/lost/duplicated real ticks), so "the candle matches a no-fault run" is a fair test. Held ticks are cleared on a symbol switch (a held BTC tick must never land on ETH) | Chrome (local) [V 14:33]: Duplicate → `duplicate`; Too late → `late-dropped`, not painted; Reorder 5 → 5× `applied`; Gap → hatched gap at 10:35:00 → backfill 10 bars at 10:35:10 → gaps in view 0 |
+| D58 | Touch crosshair | **Long-press 400 ms** with **8 px** slop: then that finger moves the crosshair (not the chart); lifting it clears the crosshair; a second finger ends it (pinch wins). `contextmenu` is prevented; `setPointerCapture` is wrapped in try/catch | Tap-to-toggle (a tap is also the start of every pan) | One finger always pans (UX rule 3) unless it holds still first; the legend stays top-left, never under the finger (D22). The press timer is in the Disposer, so `debugStats()` still ends at 0 | Chrome, synthetic touch `PointerEvent`s [V 14:34]: hold 600 ms + move → crosshair + legend, live edge unchanged (no pan); a 50 px move within 400 ms → pan, no crosshair; timers 0 after release |
+| D59 | Fresh small pages | Latest pages with `outputsize ≤ 50` are cached **10 s** (big latest page 60 s, older pages 1 h) | One 60 s TTL for all | A backfill must see the minute that just closed; a 60 s-old cached page would miss it | pytest "small latest pages expire after 10 s" [V] |
+
+Also: the synthetic server now keeps **20,000** bars per symbol (4 pages), so paging is testable locally without a key.
+
 ## Tried and changed (fill in during the build)
 - `constructor(readonly url: string)` in a test fake → Node's strip-only TypeScript refuses parameter properties
   (`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`); written as a plain field [V].
@@ -123,3 +135,6 @@ new epoch → resync → live; `/health` clients back to 1 (old sockets cleaned)
 - Mutation check on `zoomAt` (cursor anchor removed) → the zoom test fails [V].
 - npm 12.2.2 blocks esbuild's `postinstall` script ("not covered by allowScripts"). esbuild 0.28.2 still runs (the
   `@esbuild/win32-x64` optional package carries the binary), so nothing was approved [V `npx esbuild --version`].
+- Chaos check, Late and Gap run at the same time: the held Late tick landed as `applied`, not `late-fixed`, because the
+  Gap stopped newer bars from forming (its minute was still the newest). Correct, but a bad demo: run them one at a
+  time [V 14:35].

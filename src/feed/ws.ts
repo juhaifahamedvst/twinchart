@@ -1,6 +1,8 @@
 // Feed adapter (outside the core; the chart never sees sockets): TwinChart server (contracts §4) → a chart.
 // History over REST, live ticks over one WebSocket, reconnect with hello{lastSeq, epoch} → server replay,
 // resync → history refetch. Ticks that arrive while history loads are buffered and applied after setHistory.
+// REST also closes the seam at the live edge (a small backfill after a new live minute, D55) and pages older
+// history on demand (loadOlder, D56).
 
 import type { BarInput, FeedStatus, TickInput, TickResult } from '../core/types.ts';
 import { Disposer, type Listenable, type Scheduler } from '../platform/disposer.ts';
@@ -8,6 +10,8 @@ import { Disposer, type Listenable, type Scheduler } from '../platform/disposer.
 /** The part of a Chart the feed drives. */
 export interface FeedSink {
   setHistory(bars: BarInput[]): void;
+  prependHistory(bars: BarInput[]): void;
+  pushBar(bar: BarInput): void;
   pushTick(tick: TickInput): TickResult;
   setFeedStatus(s: FeedStatus): void;
 }
@@ -29,7 +33,9 @@ export type ServerMessage =
 export type FeedEvent =
   | ServerMessage
   | { type: 'history'; bars: number; ms: number }
-  | { type: 'history-error'; error: string; retryInS: number };
+  | { type: 'history-error'; error: string; retryInS: number }
+  | { type: 'backfill'; bars: number }
+  | { type: 'older'; bars: number; exhausted: boolean };
 
 export interface FeedOptions {
   /** Server origin, e.g. `location.origin` or `https://twinchart-….run.app`. */
@@ -58,6 +64,12 @@ export interface FeedStats {
   reconnects: number;
   resyncs: number;
   buffered: number;
+  /** Time of the oldest loaded bar (paging cursor). */
+  oldest: number | null;
+  pages: number;
+  backfills: number;
+  /** No older history exists: loadOlder() does nothing. */
+  exhausted: boolean;
   listeners: number;
   timers: number;
 }
@@ -68,6 +80,10 @@ export interface Feed {
   stats(): FeedStats;
   /** Chaos (client-side only, D33): close this browser's socket → a real reconnect with hello{lastSeq} → replay. */
   drop(): void;
+  /** REST backfill: upsert the last 10 one-minute bars (closes a seam or a local gap; rule 5). */
+  backfill(): void;
+  /** Scroll-left paging: prepend up to 5,000 bars before the oldest loaded one. One page in flight at a time. */
+  loadOlder(): void;
   /** Idempotent: closes the socket, cancels fetches and timers. */
   destroy(): void;
 }
@@ -75,6 +91,25 @@ export interface Feed {
 const WATCHDOG_MS = 35_000; // the server pings every 15 s when idle
 const MAX_BUFFER = 5_000;
 const OPEN = 1;
+const BACKFILL_ROWS = 10;
+const BACKFILL_DELAY_MS = 5_000; // let REST close the minute first
+const AUTO_BACKFILLS = 2; // per history load: the seam, then the first full live minute
+const PAGE_ROWS = 5_000;
+
+type HistoryBody = { bars?: BarInput[]; error?: string; retryInS?: number };
+
+const isoUtc = (sec: number): string => new Date(sec * 1000).toISOString().replace('.000Z', 'Z');
+
+function oldestTime(bars: readonly BarInput[]): number | null {
+  let min = Infinity;
+  for (const b of bars) if (Number.isFinite(b?.time) && b.time < min) min = b.time;
+  return min === Infinity ? null : min;
+}
+function newestTime(bars: readonly BarInput[]): number | null {
+  let max = -Infinity;
+  for (const b of bars) if (Number.isFinite(b?.time) && b.time > max) max = b.time;
+  return max === -Infinity ? null : max;
+}
 
 class WsFeed implements Feed {
   #sink: FeedSink;
@@ -101,8 +136,19 @@ class WsFeed implements Feed {
   #loading = false;
   #gen = 0; // history generation: a stale fetch result is ignored
   #buffer: Extract<ServerMessage, { type: 'tick' }>[] = [];
-  #abort: AbortController | null = null;
+  #abortHistory: (() => void) | null = null;
+  #aborts = new Set<AbortController>(); // every request in flight; destroy() aborts them all
   #dead = false;
+
+  #lastBucket: number | null = null; // newest minute seen (history or live): a bigger one = a minute closed
+  #autoBackfills = 0;
+  #backfillBusy = false;
+  #backfills = 0;
+  #oldest: number | null = null;
+  #exhausted = false;
+  #olderBusy = false;
+  #olderRetryAt = 0;
+  #pages = 0;
 
   constructor(sink: FeedSink, opts: FeedOptions) {
     this.#sink = sink;
@@ -221,6 +267,16 @@ class WsFeed implements Feed {
 
   #apply(m: Extract<ServerMessage, { type: 'tick' }>): void {
     this.#sink.pushTick({ time: m.t, price: m.price, seq: m.seq });
+    const b = Math.floor(m.t / 60) * 60;
+    if (this.#lastBucket !== null && b <= this.#lastBucket) return;
+    this.#lastBucket = b;
+    // A new live minute: the previous one closed (or REST history ended early = a seam). Backfill it (D55).
+    if (this.#autoBackfills <= 0) return;
+    this.#autoBackfills--;
+    const gen = this.#gen;
+    this.#d.timeout(() => {
+      if (gen === this.#gen) this.backfill();
+    }, BACKFILL_DELAY_MS);
   }
 
   #status(state: FeedStatus['state'], retryInS?: number): void {
@@ -235,16 +291,12 @@ class WsFeed implements Feed {
   #loadHistory(retry = 0): void {
     if (this.#dead) return;
     const gen = ++this.#gen;
-    this.#abort?.abort();
-    const abort = typeof AbortController === 'function' ? new AbortController() : null;
-    this.#abort = abort;
+    this.#abortHistory?.();
     if (retry === 0) this.#buffer = []; // ticks from before this request are covered by the history it returns
     this.#loading = true;
     const t0 = this.#now();
     const n = Math.max(1, Math.min(5000, this.#opts.outputsize ?? 5000));
-    const url =
-      this.#opts.server.replace(/\/$/, '') +
-      `/api/history?symbol=${encodeURIComponent(this.#symbol)}&interval=1min&outputsize=${n}`;
+    const url = this.#historyUrl(n);
     const fail = (error: string, retryInS: number): void => {
       if (this.#dead || gen !== this.#gen) return;
       this.#opts.onEvent?.({ type: 'history-error', error, retryInS });
@@ -252,16 +304,21 @@ class WsFeed implements Feed {
         if (gen === this.#gen) this.#loadHistory(retry + 1);
       }, retryInS * 1000);
     };
-    this.#fetch(url, abort ? { signal: abort.signal } : undefined)
-      .then(async (r) => {
-        const body = (await r.json()) as { bars?: BarInput[]; error?: string; retryInS?: number };
+    const req = this.#request(url);
+    this.#abortHistory = req.abort;
+    req.done
+      .then(({ ok, status, body }) => {
         if (this.#dead || gen !== this.#gen) return;
-        if (!r.ok || !Array.isArray(body.bars)) {
-          fail(body.error ?? `HTTP ${r.status}`, body.retryInS ?? Math.min(30, 2 ** (retry + 1)));
+        if (!ok || !Array.isArray(body.bars)) {
+          fail(body.error ?? `HTTP ${status}`, body.retryInS ?? Math.min(30, 2 ** (retry + 1)));
           return;
         }
         this.#sink.setHistory(body.bars);
         this.#loading = false;
+        this.#oldest = oldestTime(body.bars);
+        this.#exhausted = false;
+        this.#lastBucket = newestTime(body.bars);
+        this.#autoBackfills = AUTO_BACKFILLS;
         const buffered = this.#buffer;
         this.#buffer = [];
         for (const m of buffered) this.#apply(m);
@@ -273,12 +330,86 @@ class WsFeed implements Feed {
       });
   }
 
+  #historyUrl(n: number, endSec?: number): string {
+    let url =
+      this.#opts.server.replace(/\/$/, '') +
+      `/api/history?symbol=${encodeURIComponent(this.#symbol)}&interval=1min&outputsize=${n}`;
+    if (endSec !== undefined) url += `&end_date=${encodeURIComponent(isoUtc(endSec))}`;
+    return url;
+  }
+
+  /** One GET; its AbortController is tracked so destroy() cancels every request in flight. */
+  #request(url: string): { done: Promise<{ ok: boolean; status: number; body: HistoryBody }>; abort: () => void } {
+    const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    if (ctl) this.#aborts.add(ctl);
+    const done = this.#fetch(url, ctl ? { signal: ctl.signal } : undefined)
+      .then(async (r) => ({ ok: r.ok, status: r.status, body: ((await r.json()) ?? {}) as HistoryBody }))
+      .finally(() => {
+        if (ctl) this.#aborts.delete(ctl);
+      });
+    return { done, abort: () => ctl?.abort() };
+  }
+
   // ---------- public ----------
+  backfill(): void {
+    if (this.#dead || this.#loading || this.#backfillBusy) return;
+    this.#backfillBusy = true;
+    const gen = this.#gen;
+    this.#request(this.#historyUrl(BACKFILL_ROWS))
+      .done.then(({ ok, body }) => {
+        if (this.#dead || gen !== this.#gen || !ok || !Array.isArray(body.bars)) return;
+        for (const b of body.bars) this.#sink.pushBar(b); // idempotent upsert by time (rule 5)
+        this.#backfills++;
+        this.#opts.onEvent?.({ type: 'backfill', bars: body.bars.length });
+      })
+      .catch(() => {}) // best effort: the next minute or a resync tries again
+      .finally(() => {
+        this.#backfillBusy = false;
+      });
+  }
+
+  loadOlder(): void {
+    const oldest = this.#oldest;
+    if (this.#dead || this.#loading || this.#olderBusy || this.#exhausted || oldest === null) return;
+    if (this.#now() < this.#olderRetryAt) return; // cool-down after an error: panning must not spam the server
+    this.#olderBusy = true;
+    const gen = this.#gen;
+    // end_date = the oldest bar itself, not one minute before: an overlap is filtered out here, while a minute
+    // skipped by an exclusive end_date would be a fake gap (D56).
+    this.#request(this.#historyUrl(PAGE_ROWS, oldest))
+      .done.then(({ ok, status, body }) => {
+        if (this.#dead || gen !== this.#gen) return;
+        if (!ok || !Array.isArray(body.bars)) {
+          const retryInS = body.retryInS ?? 10;
+          this.#olderRetryAt = this.#now() + retryInS * 1000;
+          this.#opts.onEvent?.({ type: 'history-error', error: body.error ?? `HTTP ${status}`, retryInS });
+          return;
+        }
+        const older = body.bars.filter((b) => Number.isFinite(b?.time) && b.time < oldest);
+        if (older.length === 0) {
+          this.#exhausted = true;
+        } else {
+          this.#sink.prependHistory(older);
+          this.#oldest = oldestTime(older);
+          this.#pages++;
+        }
+        this.#opts.onEvent?.({ type: 'older', bars: older.length, exhausted: this.#exhausted });
+      })
+      .catch(() => {
+        if (gen === this.#gen) this.#olderRetryAt = this.#now() + 10_000;
+      })
+      .finally(() => {
+        this.#olderBusy = false;
+      });
+  }
+
   setSymbol(symbol: string): void {
     if (this.#dead || symbol === this.#symbol) return;
     this.#symbol = symbol;
     this.#lastSeq = null;
     this.#lastTickAt = undefined;
+    this.#oldest = null;
+    this.#olderRetryAt = 0;
     this.#loadHistory();
     this.#hello();
   }
@@ -298,6 +429,10 @@ class WsFeed implements Feed {
       reconnects: this.#reconnects,
       resyncs: this.#resyncs,
       buffered: this.#buffer.length,
+      oldest: this.#oldest,
+      pages: this.#pages,
+      backfills: this.#backfills,
+      exhausted: this.#exhausted,
       listeners: d.listeners,
       timers: d.timers,
     };
@@ -306,7 +441,8 @@ class WsFeed implements Feed {
   destroy(): void {
     if (this.#dead) return;
     this.#dead = true;
-    this.#abort?.abort();
+    for (const ctl of this.#aborts) ctl.abort();
+    this.#aborts.clear();
     this.#lost();
     this.#d.dispose();
     this.#buffer = [];

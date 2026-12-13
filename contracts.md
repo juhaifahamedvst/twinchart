@@ -144,12 +144,16 @@ touch, the OHLC readout goes to the top legend, never under the finger (D22).
   (`labs/.env`, BTC/USD only); the local default is `FEED=synthetic`.
 - Test/dev: `FEED=synthetic` (a random walk at ~1 tick/s, no key needed) is the default locally; `FEED=twelvedata` in
   prod.
-- **Chaos is client-side only (D33).** There are NO server chaos endpoints: a fault on the shared upstream would break
-  the feed for every judge at once. The demo's Chaos panel drives the browser's own `src/feed` adapter:
-  - **Drop** = close *this browser's* socket → a real reconnect with `hello{lastSeq}` → server replay;
-  - **Duplicate** = re-push the last tick with the same `seq`;
-  - **Late** = push a tick for a bucket 1 or 5 buckets back;
-  - **Gap** = locally discard ticks for N seconds → a hatched gap → REST backfill fills it.
+- **Chaos is client-side only (D33, D57).** There are NO server chaos endpoints: a fault on the shared upstream would
+  break the feed for every judge at once. The demo's Chaos panel is a sink wrapper between the browser's own `src/feed`
+  adapter and the chart:
+  - **Drop socket** = close *this browser's* socket → a real reconnect with `hello{lastSeq}` → server replay;
+  - **Duplicate** = re-push the last tick with the same `seq` → `duplicate`;
+  - **Reorder 5** = hold the next 5 real ticks, deliver them in reverse → same candle;
+  - **Late** = hold the next real tick 70 s → `late-fixed` (inside K = 3);
+  - **Too late** = a tick 5 minutes back, no `seq` → `late-dropped` (quarantined, never painted);
+  - **Gap → backfill** = lose every tick until a whole minute is empty → a hatched gap → `feed.backfill()` fills it.
+- Small latest pages (`outputsize ≤ 50`, the backfill) are cached 10 s (D59).
 
 ## 5. Bundles
 
@@ -158,4 +162,9 @@ only from `dist/`.
 
 Optional feed adapter (D51), a separate bundle so the chart API stays as in §1: `dist/twinchart-feed.esm.js`,
 `dist/twinchart-feed.iife.js` (global `TwinChartFeed`), `dist/feed/index.d.ts`:
-`createFeed(chart, { server, symbol, outputsize?, onEvent? })` → `{ setSymbol, drop, stats, destroy }`.
+`createFeed(chart, { server, symbol, outputsize?, onEvent? })` → `{ setSymbol, drop, backfill, loadOlder, stats,
+destroy }`. The sink it drives is `{ setHistory, prependHistory, pushBar, pushTick, setFeedStatus }` (a Chart fits).
+- `backfill()`: GET the last 10 bars → `pushBar` each; also automatic, 5 s after a new live minute, twice per history
+  load (closes the seam at the live edge, D55).
+- `loadOlder()`: GET 5,000 bars with `end_date` = the oldest loaded bar → `prependHistory` of the older ones; one page
+  in flight, cool-down after errors, stops when nothing older exists (`stats().exhausted`, D56).

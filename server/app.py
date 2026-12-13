@@ -44,6 +44,8 @@ HEARTBEAT_S = 10            # Twelve Data asks for a heartbeat every 10 s
 UPSTREAM_PER_MIN = 60       # own credit guard, far below the Pro limit of 610/min (D28)
 HISTORY_MAX = 5000
 CACHE_LATEST_S = 60
+CACHE_SMALL_S = 10          # latest pages of <= SMALL_ROWS: the live-edge backfill needs the minute that just closed (D59)
+SMALL_ROWS = 50
 CACHE_PAGED_S = 3600
 
 
@@ -165,7 +167,7 @@ START_PRICE = {"BTC/USD": 90000.0, "ETH/USD": 3000.0, "SOL/USD": 150.0, "EUR/USD
 class Synth:
     """A seeded random walk per symbol. Its own ticks are folded into 1-min bars, so a resync sees no fake gap."""
 
-    def __init__(self, symbols: list[str], now: float, n: int = HISTORY_MAX) -> None:
+    def __init__(self, symbols: list[str], now: float, n: int = 4 * HISTORY_MAX) -> None:  # 4 pages: scroll-left paging
         self.bars: dict[str, list[dict]] = {}
         self.price: dict[str, float] = {}
         self.rnd = random.Random(42)
@@ -389,7 +391,8 @@ async def api_history(symbol: str = "BTC/USD", interval: str = "1min", outputsiz
     key = (symbol, outputsize, td_date(end) if end else None)
     now = time.time()
     hit = _cache.get(key)
-    if hit and now - hit[0] < (CACHE_PAGED_S if end else CACHE_LATEST_S):
+    ttl = CACHE_PAGED_S if end else CACHE_SMALL_S if outputsize <= SMALL_ROWS else CACHE_LATEST_S
+    if hit and now - hit[0] < ttl:
         return {"bars": hit[1]}
     retry = _guard_retry_in(now)
     if retry:

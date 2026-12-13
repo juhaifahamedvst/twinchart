@@ -162,6 +162,26 @@ def test_history_cache_and_credit_guard(hub, monkeypatch):
     assert r.status_code == 429 and r.json()["retryInS"] > 0 and len(calls) == 2
 
 
+def test_small_latest_pages_expire_after_10_s(hub, monkeypatch):
+    calls = []
+
+    async def fake_fetch(symbol, outputsize, end):
+        calls.append(outputsize)
+        return [{"time": 60, "open": 1.0, "high": 2.0, "low": 0.5, "close": 1.5}]
+
+    clock = [1000.0]
+    monkeypatch.setattr(server, "FEED", "twelvedata")
+    monkeypatch.setattr(server, "fetch_time_series", fake_fetch)
+    monkeypatch.setattr(server.time, "time", lambda: clock[0])
+    c = TestClient(server.app)
+    for size in (10, 5000):
+        c.get("/api/history", params={"symbol": "BTC/USD", "outputsize": size})
+    clock[0] += 11  # the backfill page is stale after 10 s, the big latest page after 60 s
+    for size in (10, 5000):
+        c.get("/api/history", params={"symbol": "BTC/USD", "outputsize": size})
+    assert calls == [10, 5000, 10]
+
+
 def test_upstream_error_serves_stale_cache_else_502(hub, monkeypatch):
     async def failing(symbol, outputsize, end):
         raise server.UpstreamError("429 out of credits")

@@ -18,6 +18,9 @@ export interface HostHandlers {
   live(): void;
 }
 
+const LONG_PRESS_MS = 400; // touch: hold this long without moving → crosshair (D58)
+const LONG_PRESS_SLOP = 8; // px a finger may wobble before the press becomes a pan
+
 const BUTTON_CSS =
   'position:absolute;z-index:2;padding:4px 10px;font:12px system-ui,sans-serif;border-radius:4px;cursor:pointer;' +
   'border:1px solid rgba(255,255,255,0.2);background:rgba(30,36,44,0.9);color:#d6dbe1;';
@@ -41,6 +44,8 @@ export class WebHost {
   #pointers = new Map<number, { x: number; y: number }>();
   #dirty = 0;
   #rafPending = false;
+  #press: { id: number; x: number; y: number; off: () => void } | null = null; // a pending touch long-press
+  #crossId: number | null = null; // the touch pointer that drives the crosshair after a long-press
 
   constructor(container: HTMLElement, handlers: HostHandlers, draw: (dirty: number) => void) {
     this.#container = container;
@@ -133,6 +138,8 @@ export class WebHost {
 
   destroy(): void {
     this.disposer.dispose();
+    this.#press = null;
+    this.#crossId = null;
     for (const c of [this.#main, this.#over]) {
       c.width = 0; // free the backing store now, not at GC (CLAUDE.md rule 5)
       c.height = 0;
@@ -176,15 +183,42 @@ export class WebHost {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
+  #cancelPress(): void {
+    this.#press?.off();
+    this.#press = null;
+  }
+
   #bindInput(): void {
     const el = this.#over;
     const d = this.disposer;
 
     d.listen<PointerEvent>(el, 'pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      el.setPointerCapture(e.pointerId); // a fast drag past the edge never loses its release
-      this.#pointers.set(e.pointerId, this.#local(e));
+      try {
+        el.setPointerCapture(e.pointerId); // a fast drag past the edge never loses its release
+      } catch {
+        /* no active pointer with this id (a synthetic event): nothing to capture */
+      }
+      const p = this.#local(e);
+      this.#pointers.set(e.pointerId, p);
       e.preventDefault();
+      this.#cancelPress();
+      if (this.#crossId !== null) {
+        // A second finger ends the crosshair: pinch wins.
+        this.#crossId = null;
+        this.#h.leave();
+      }
+      if (e.pointerType === 'touch' && this.#pointers.size === 1) {
+        const id = e.pointerId;
+        const off = d.timeout(() => {
+          this.#press = null;
+          const q = this.#pointers.get(id);
+          if (!q || this.#pointers.size !== 1) return;
+          this.#crossId = id; // from now on this finger moves the crosshair, not the chart
+          this.#h.hover(q.x, q.y);
+        }, LONG_PRESS_MS);
+        this.#press = { id, x: p.x, y: p.y, off };
+      }
     });
 
     d.listen<PointerEvent>(el, 'pointermove', (e) => {
@@ -193,6 +227,15 @@ export class WebHost {
       if (!prev) {
         if (e.pointerType !== 'touch') this.#h.hover(p.x, p.y);
         return;
+      }
+      if (this.#crossId === e.pointerId) {
+        this.#pointers.set(e.pointerId, p);
+        this.#h.hover(p.x, p.y); // the OHLC readout is in the top legend, never under the finger (D22)
+        return;
+      }
+      const press = this.#press;
+      if (press && press.id === e.pointerId && Math.hypot(p.x - press.x, p.y - press.y) > LONG_PRESS_SLOP) {
+        this.#cancelPress(); // it moved: a pan, not a long-press
       }
       if (this.#pointers.size === 1) {
         this.#h.pan(p.x - prev.x);
@@ -212,9 +255,15 @@ export class WebHost {
     const end = (e: PointerEvent): void => {
       if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
       this.#pointers.delete(e.pointerId);
+      if (this.#press?.id === e.pointerId) this.#cancelPress();
+      if (this.#crossId === e.pointerId) {
+        this.#crossId = null;
+        this.#h.leave();
+      }
     };
     d.listen<PointerEvent>(el, 'pointerup', end);
     d.listen<PointerEvent>(el, 'pointercancel', end);
+    d.listen<Event>(el, 'contextmenu', (e) => e.preventDefault()); // the long-press menu on mobile
     d.listen<PointerEvent>(el, 'pointerleave', (e) => {
       if (e.pointerType !== 'touch' && !this.#pointers.has(e.pointerId)) this.#h.leave();
     });

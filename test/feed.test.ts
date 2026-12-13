@@ -40,10 +40,12 @@ function harness() {
   let id = 0;
   let now = 0;
   const timers = new Map<number, { at: number; fn: () => void }>();
-  const reqs: { url: string; reply: (body: unknown, status?: number) => Promise<void> }[] = [];
+  const reqs: { url: string; signal?: AbortSignal; reply: (body: unknown, status?: number) => Promise<void> }[] = [];
   const log: (string | number)[][] = [];
   const sink = {
     setHistory: (b: BarInput[]) => void log.push(['history', b.length]),
+    prependHistory: (b: BarInput[]) => void log.push(['prepend', b.length, b[0]?.time ?? -1]),
+    pushBar: (b: BarInput) => void log.push(['bar', b.time]),
     pushTick: (t: TickInput) => {
       log.push(['tick', t.seq ?? -1]);
       return 'applied' as const;
@@ -55,10 +57,11 @@ function harness() {
     symbol: 'BTC/USD',
     deps: {
       WebSocket: FakeSocket,
-      fetch: (url) =>
+      fetch: (url, init) =>
         new Promise((res) => {
           reqs.push({
             url,
+            signal: init?.signal,
             reply: async (body, status = 200) => {
               res({ ok: status < 400, status, json: async () => body });
               await flush();
@@ -191,4 +194,87 @@ test('feed: setSymbol sends a fresh hello; destroy frees every listener and time
   await h.reqs[1]!.reply({ bars: [h.bar] });
   h.ws().msg(h.tick(6, 'ETH/USD'));
   assert.equal(h.log.length, before, 'nothing reaches the chart after destroy');
+});
+
+// ---- G: seam backfill + scroll-left paging (D55, D56) ----
+const T = 1_765_620_000; // 2025-12-13T10:00:00Z
+const at = (t: number, seq: number) => ({ type: 'tick', symbol: 'BTC/USD', t, price: 100, seq });
+
+test('feed: a new live minute after history triggers a small REST backfill (2 per load) → pushBar', async () => {
+  const h = harness();
+  h.ws().open();
+  h.ws().msg({ type: 'welcome', epoch: 'e1', replayed: 0, symbol: 'BTC/USD' });
+  await h.reqs[0]!.reply({ bars: [{ ...h.bar, time: 600 }] }); // history ends at 600
+  h.ws().msg(at(725, 1)); // bucket 720 > 600: the seam → backfill in 5 s
+  assert.equal(h.reqs.length, 1, 'not at once: REST needs a moment to close the minute');
+  h.advance(5000);
+  assert.equal(h.reqs.length, 2);
+  assert.match(h.reqs[1]!.url, /symbol=BTC%2FUSD&interval=1min&outputsize=10$/);
+  await h.reqs[1]!.reply({ bars: [{ ...h.bar, time: 660 }, { ...h.bar, time: 720 }] });
+  assert.deepEqual(h.log.filter((x) => x[0] === 'bar'), [['bar', 660], ['bar', 720]]);
+  h.ws().msg(at(730, 2)); // same minute: nothing
+  h.ws().msg(at(790, 3)); // the next minute closes: backfill #2
+  h.advance(5000);
+  assert.equal(h.reqs.length, 3);
+  await h.reqs[2]!.reply({ bars: [] });
+  h.ws().msg(at(850, 4)); // a third rollover: no more automatic backfills
+  h.advance(5000);
+  assert.equal(h.reqs.length, 3);
+  assert.equal(h.feed.stats().backfills, 2);
+  h.feed.backfill(); // the public one still works (Chaos "Gap")
+  assert.equal(h.reqs.length, 4);
+  h.feed.destroy();
+});
+
+test('feed: loadOlder pages back with end_date = the oldest bar, prepends only older bars, stops when exhausted', async () => {
+  const h = harness();
+  h.ws().open();
+  await h.reqs[0]!.reply({ bars: [{ ...h.bar, time: T }, { ...h.bar, time: T + 60 }] });
+  assert.equal(h.feed.stats().oldest, T);
+  h.feed.loadOlder();
+  h.feed.loadOlder(); // one page in flight at a time
+  assert.equal(h.reqs.length, 2);
+  assert.match(h.reqs[1]!.url, /outputsize=5000&end_date=2025-12-13T10%3A00%3A00Z$/);
+  // The overlap bar (T) is not prepended again; a skipped minute would be a fake gap, an overlap is harmless.
+  await h.reqs[1]!.reply({ bars: [{ ...h.bar, time: T - 120 }, { ...h.bar, time: T - 60 }, { ...h.bar, time: T }] });
+  assert.deepEqual(h.log.at(-1), ['prepend', 2, T - 120]);
+  assert.equal(h.feed.stats().oldest, T - 120);
+  assert.equal(h.feed.stats().pages, 1);
+  h.feed.loadOlder();
+  assert.match(h.reqs[2]!.url, /end_date=2025-12-13T09%3A58%3A00Z$/);
+  await h.reqs[2]!.reply({ bars: [{ ...h.bar, time: T - 120 }] }); // nothing older: the start of the data
+  assert.equal(h.feed.stats().exhausted, true);
+  h.feed.loadOlder();
+  assert.equal(h.reqs.length, 3, 'exhausted: no more requests');
+  h.feed.destroy();
+});
+
+test('feed: a failed page waits retryInS; a page that returns after a symbol switch is ignored', async () => {
+  const h = harness();
+  h.ws().open();
+  await h.reqs[0]!.reply({ bars: [{ ...h.bar, time: T }] });
+  h.feed.loadOlder();
+  await h.reqs[1]!.reply({ error: 'history rate limit', retryInS: 4 }, 429);
+  h.feed.loadOlder();
+  assert.equal(h.reqs.length, 2, 'cool-down: panning must not spam the server');
+  h.advance(4000);
+  h.feed.loadOlder();
+  assert.equal(h.reqs.length, 3);
+  h.feed.setSymbol('ETH/USD');
+  await h.reqs[2]!.reply({ bars: [{ ...h.bar, time: T - 60 }] }); // a BTC page arriving late
+  assert.equal(h.log.filter((x) => x[0] === 'prepend').length, 0);
+  h.feed.destroy();
+});
+
+test('feed: destroy aborts in-flight backfill and paging requests', async () => {
+  const h = harness();
+  h.ws().open();
+  await h.reqs[0]!.reply({ bars: [{ ...h.bar, time: T }] });
+  h.feed.backfill();
+  h.feed.loadOlder();
+  assert.equal(h.reqs.length, 3);
+  h.feed.destroy();
+  assert.ok(h.reqs.slice(1).every((r) => r.signal?.aborted), 'both aborted');
+  assert.equal(h.feed.stats().timers, 0);
+  assert.equal(h.feed.stats().listeners, 0);
 });
