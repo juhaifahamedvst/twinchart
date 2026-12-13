@@ -3,7 +3,7 @@
 
 import type { RenderModel } from '../core/frame.ts';
 import type { Theme } from '../core/types.ts';
-import { wrapText } from './text.ts';
+import { PILL_LINE, layoutPills, pillHeight, wrapText } from './text.ts';
 
 /** Center a 1-device-pixel line on the pixel grid. */
 function crisp(v: number, dpr: number): number {
@@ -196,63 +196,56 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, m: RenderModel, t: Th
     ctx.fillText(c.timeLabel, tx + 6, m.plotH + 10);
   }
 
-  // Top-left: the OHLC legend (never under a finger, D22), then the F2 ghost legend. On a narrow chart (a phone) a text
-  // wraps to more rows, so no value is cut off (D72).
-  const wrap = (text: string, dot: string | null): string[] =>
-    wrapText(text, m.plotW - 8 - pillWidth(ctx, '', dot), (s) => ctx.measureText(s).width);
-  const leftEnds: number[] = [];
-  for (const l of [m.legend, m.ghostLegend]) {
-    if (!l) continue;
-    for (const line of wrap(l.text, null)) {
-      const y = PILL_TOP + leftEnds.length * PILL_STEP;
-      leftEnds.push(4 + pill(ctx, line, 4, y, l.up ? t.up : t.down, null));
-    }
-  }
-
-  // Top-right: the F1 badge, then the counters. A pill moves down a row rather than cover a legend.
-  const right: { text: string; color: string; dot: string | null }[] = [];
+  // Top-left: the OHLC legend (never under a finger, D22), then the F2 ghost legend. Top-right: the F1 badge, then the
+  // counters. On a narrow chart (a phone) a text wraps, so no value is cut off (D72); then the ghost's text waits for
+  // the crosshair, so the candles stay visible (D79).
+  const box = (text: string, color: string, dot: string | null): Pill => {
+    const lines = wrapText(text, m.plotW - 8 - pillWidth(ctx, '', dot), (s) => ctx.measureText(s).width);
+    return { lines, color, dot, w: Math.max(...lines.map((l) => pillWidth(ctx, l, dot))), h: pillHeight(lines.length) };
+  };
+  const left: Pill[] = [];
+  if (m.legend) left.push(box(m.legend.text, m.legend.up ? t.up : t.down, null));
+  const narrow = left.some((p) => p.lines.length > 1);
+  if (m.ghostLegend && (!narrow || c)) left.push(box(m.ghostLegend.text, m.ghostLegend.up ? t.up : t.down, null));
+  const right: Pill[] = [];
   if (m.badge) {
-    const c = m.badge.tone === 'ok' ? t.up : m.badge.tone === 'warn' ? t.warn : t.down;
-    right.push({ text: m.badge.text, color: c, dot: c });
+    const color = m.badge.tone === 'ok' ? t.up : m.badge.tone === 'warn' ? t.warn : t.down;
+    right.push(box(m.badge.text, color, color));
   }
-  if (m.counters) right.push({ text: m.counters, color: t.warn, dot: null });
-  let row = 0;
-  for (const r of right) {
-    let dot = r.dot; // on the first line only
-    for (const line of wrap(r.text, dot)) {
-      const w = pillWidth(ctx, line, dot);
-      while (row < leftEnds.length && m.plotW - 4 - w < leftEnds[row]! + 8) row++;
-      pill(ctx, line, m.plotW - 4 - w, PILL_TOP + row * PILL_STEP, r.color, dot);
-      row++;
-      dot = null;
-    }
-  }
+  if (m.counters) right.push(box(m.counters, t.warn, null));
+  const y = layoutPills(left, right, m.plotW);
+  left.forEach((p, i) => pill(ctx, p, 4, y.left[i]!));
+  right.forEach((p, i) => pill(ctx, p, m.plotW - 4 - p.w, y.right[i]!));
 }
 
-const PILL_TOP = 4;
-const PILL_STEP = 24;
 const PILL_BG = 'rgba(15,19,24,0.8)';
+
+interface Pill {
+  lines: string[];
+  color: string;
+  dot: string | null;
+  w: number;
+  h: number;
+}
 
 function pillWidth(ctx: CanvasRenderingContext2D, text: string, dot: string | null): number {
   return ctx.measureText(text).width + 12 + (dot ? 12 : 0);
 }
 
-/** A text box with an optional status dot; returns its width. */
-function pill(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fg: string, dot: string | null): number {
-  const w = pillWidth(ctx, text, dot);
+/** A text box, one or more lines, with an optional status dot on the first one. */
+function pill(ctx: CanvasRenderingContext2D, p: Pill, x: number, y: number): void {
   ctx.fillStyle = PILL_BG;
-  ctx.fillRect(x, y, w, 20);
+  ctx.fillRect(x, y, p.w, p.h);
   let tx = x + 6;
-  if (dot) {
-    ctx.fillStyle = dot;
+  if (p.dot) {
+    ctx.fillStyle = p.dot;
     ctx.beginPath();
     ctx.arc(x + 10, y + 10, 4, 0, Math.PI * 2);
     ctx.fill();
     tx += 12;
   }
-  ctx.fillStyle = fg;
+  ctx.fillStyle = p.color;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, tx, y + 10);
-  return w;
+  p.lines.forEach((l, i) => ctx.fillText(l, tx, y + 10 + i * PILL_LINE));
 }
