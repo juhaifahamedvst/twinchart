@@ -1,11 +1,11 @@
 # STATE (update at every checkpoint, then commit, then /clear)
 
-- **Now:** 17:17 · **freeze-window loop running** (see "Freeze-window loop" below): sweeps 2–4 + the phone check (D71–D83)
-  deployed as revision `twinchart-00012-wxx`, verified in prod → keep looping until 18:15 → 19:12 checks + video
+- **Now:** 17:40 · **freeze-window loop running** (see "Freeze-window loop" below): sweeps 2–5 + the phone check (D71–D87)
+  deployed as revision `twinchart-00013-46f`, verified in prod → keep looping until 18:15 → 19:12 checks + video
   · prod URL: https://twinchart-817307216482.me-central1.run.app
 - **Decoded by:** the coach window (Hackathon-Prep), 12:15–12:45. `/hackday` was NOT used (its template assumes
   Lightweight Charts + MCP, which the task bans/doesn't ask for).
-- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D83) · PORTING.md · `examples/` · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
+- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D87) · PORTING.md · `examples/` · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
 
 - **13:30:** outside review applied (D30–D33): `seenSeq` ring, `prependHistory` + `setOptions`, volume NaN/null,
   client-side-only chaos, canvas zeroing + pointer capture. **Start K now.**
@@ -118,7 +118,7 @@
 ## Freeze-window loop (until 18:15) — after `/clear` + "read STATE.md", run this
 **Rule:** only bug fixes, each with a test; no features. Bug = reproduce → shrink → failing test → fix → mutation
 check → `npm test` → commit → `git push origin main` (public) → deploy → verify in prod → log it below.
-1. **Local:** `npm test` (109) · `npm run typecheck` · `npm run typecheck:examples` · `npm run build` ·
+1. **Local:** `npm test` (115) · `npm run typecheck` · `npm run typecheck:examples` · `npm run build` ·
    `uv run pytest -q` in `server/` (16). All must be green.
 2. **Prod:** `/health` live + 5 symbols subscribed · `/demo/` + `/examples/*` 200.
 3. **Chrome on prod demo** (the footer refreshes every 500 ms: wait ~0.7 s before reading it): drag, wheel, keys
@@ -189,6 +189,23 @@ at 17:15 (rollback: `twinchart-00011-67h`). 109 node + 16 pytest; typecheck 0; p
   reconnect 1; 100× create/destroy → all 0; console errors 0; the load seam closed
   after 1 backfill (0 gaps at 13:16:38 UTC).
 
+**Sweep 5 (17:20–17:40) [V]:** re-read `src/`, server, demo; 4 bugs, each test-first, 9 mutations caught. Deployed as
+`twinchart-00013-46f` at 17:33 (rollback: `twinchart-00012-wxx`). 115 node + 16 pytest; typecheck 0; prod bundles = local
+build (`cmp`).
+- **D84** several holes in one replay (a phone that was locked, SOL/USD): only the last 10 minutes were filled. Prod, real
+  REST data, the last 30 bars cut off and 4 ticks replayed through a fake socket: 4 gaps → one call of 32 rows → 0 gaps.
+- **D85** a failed symbol switch kept the old symbol's candles. Prod, the AAPL request forced to 502 in the browser:
+  0 bars + "history failed", then 5,000 bars after the retry.
+- **D86** the `crosshair` event now follows ticks on the hovered candle. Prod, ESM example, mouse still: the close changes.
+- **D87** a new pixel ratio at the same CSS size. Prod, ratio overridden to 2.5: canvas 1921 → 4288 px.
+- Regression on prod: 4 tf switches 0.8–1.5 ms; 5 symbols, 5,000 bars in 850–1,387 ms (BTC warm 141 ms); real mouse drag,
+  wheel, End, −; Duplicate, Too late, Drop → reconnect 1, Reorder 5; the load seam closed (0 gaps at 13:35:44 UTC); 100×
+  create/destroy → all 0. Gap → hatched 13:37:02 → 3 retries → filled 13:37:49 UTC; Late → `late-fixed`.
+- Console: 0 errors from our code. One exception at 17:36 ("message channel closed before a response was received") is
+  Chrome's extension messaging; our code has no such call (searched `src`, `demo`, `examples`, `dist`).
+- **Seen, not fixed (heals itself):** after a reconnect the last live minute keeps its live close until the next live tick
+  triggers a backfill.
+
 ## Next (in order)
 6. **Until 18:15:** run the loop above (one sweep per `/clear`). Log each sweep here.
 7. ~~Publish~~ done at 15:29 (D69).
@@ -198,10 +215,10 @@ at 17:15 (rollback: `twinchart-00011-67h`). 109 node + 16 pytest; typecheck 0; p
    `cls` (or a fresh terminal) before recording.
 
 ## Decisions log
-D1–D83 in DECISIONS.md. Add new ones as they happen.
+D1–D87 in DECISIONS.md. Add new ones as they happen.
 
 ## Open bugs
-- none known after sweep 4 (D71–D83)
+- none known after sweep 5 (D71–D87)
 
 ## Host answers (Slack / email)
 - **Feed key: the hosts gave a personal API key** (email from the host, 13 Dec; "just for you, don't share it").
