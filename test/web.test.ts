@@ -1,0 +1,105 @@
+// The DOM host's sizing, with a tiny fake DOM whose boxes follow the CSS the host sets. Real layout is checked in Chrome.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+interface Container {
+  /** Content box (inside the padding) and the padding on each side. */
+  w: number;
+  h: number;
+  pad: number;
+  /** false = `height: auto` (or only a min-height): a percentage height of a child is then 0. */
+  definite: boolean;
+}
+
+function fakeEl(tag: string, box: Container) {
+  const style: Record<string, string> = {};
+  Object.defineProperty(style, 'cssText', {
+    set(v: string) {
+      for (const d of v.split(';')) {
+        const i = d.indexOf(':');
+        if (i > 0) style[d.slice(0, i).trim()] = d.slice(i + 1).trim();
+      }
+    },
+  });
+  const ctx = {};
+  return {
+    tag,
+    style,
+    width: 0,
+    height: 0,
+    children: [] as unknown[],
+    get clientWidth(): number {
+      return style.width === '100%' ? box.w : parseFloat(style.width ?? '0');
+    },
+    get clientHeight(): number {
+      return style.height === '100%' ? (box.definite ? box.h : 0) : parseFloat(style.height ?? '0');
+    },
+    setAttribute() {},
+    addEventListener() {},
+    removeEventListener() {},
+    appendChild(c: unknown) {
+      this.children.push(c);
+    },
+    remove() {},
+    getContext: () => ctx,
+  };
+}
+
+async function host(box: Container) {
+  Object.assign(globalThis, {
+    window: {
+      devicePixelRatio: 2,
+      setTimeout: () => 1,
+      clearTimeout() {},
+      requestAnimationFrame: () => 1,
+      cancelAnimationFrame() {},
+      getComputedStyle: () => ({ paddingTop: `${box.pad}px`, paddingBottom: `${box.pad}px` }),
+    },
+  });
+  const made: ReturnType<typeof fakeEl>[] = [];
+  const container = {
+    clientWidth: box.w + 2 * box.pad,
+    clientHeight: box.h + 2 * box.pad,
+    appendChild() {},
+    ownerDocument: {
+      createElement(tag: string) {
+        const e = fakeEl(tag, box);
+        made.push(e);
+        return e;
+      },
+    },
+  };
+  const sizes: number[][] = [];
+  const path: string = '../src/platform/web.ts'; // not a literal: this test project has no DOM types
+  const { WebHost } = await import(path);
+  const h = new WebHost(container, { resize: (w: number, hh: number) => void sizes.push([w, hh]) }, () => {});
+  const wrap = made[0]!;
+  const canvas = made.find((e) => e.tag === 'canvas')!;
+  return { h, wrap, canvas, sizes };
+}
+
+test('the chart fills the content box: padding on the container never cuts the axes off (D77)', async () => {
+  const { h, canvas, sizes } = await host({ w: 420, h: 90, pad: 30, definite: true });
+  assert.deepEqual(sizes.at(-1), [420, 90]);
+  assert.deepEqual([canvas.style.width, canvas.style.height, canvas.width], ['420px', '90px', 840]);
+  h.destroy();
+});
+
+test('resize(w, h) shows the whole chart at that size in any container; resize() follows it again (D77)', async () => {
+  for (const definite of [true, false]) {
+    const { h, wrap, sizes } = await host({ w: 480, h: definite ? 100 : 0, pad: 0, definite });
+    h.resize(400, 150);
+    assert.deepEqual(sizes.at(-1), [400, 150]);
+    assert.deepEqual([wrap.clientWidth, wrap.clientHeight], [400, 150], 'the clipping box has the same size');
+    h.resize();
+    assert.deepEqual([wrap.style.width, sizes.at(-1)], ['100%', [480, definite ? 100 : 0]]);
+    h.destroy();
+  }
+});
+
+test('a container with only a min-height still shows the chart (D77)', async () => {
+  const { h, wrap, sizes } = await host({ w: 480, h: 300, pad: 10, definite: false });
+  assert.deepEqual(sizes.at(-1), [480, 300]);
+  assert.deepEqual([wrap.clientWidth, wrap.clientHeight], [480, 300]);
+  h.destroy();
+});

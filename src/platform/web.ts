@@ -181,8 +181,20 @@ export class WebHost {
   }
 
   #measure(): void {
-    const w = this.#fixed ? this.#fixed.w : this.#container.clientWidth;
-    const h = this.#fixed ? this.#fixed.h : this.#container.clientHeight;
+    // Measure the wrapper, not the container: clientWidth/Height of the container include its padding, and an explicit
+    // size must size the wrapper too, because it clips (D77).
+    const f = this.#fixed;
+    const box = this.#wrap.style;
+    box.width = f ? `${f.w}px` : '100%';
+    box.height = f ? `${f.h}px` : '100%';
+    const w = f ? f.w : this.#wrap.clientWidth;
+    let h = f ? f.h : this.#wrap.clientHeight;
+    if (!f && h === 0 && this.#container.clientHeight > 0) {
+      // Only a min-height: 100% of an auto height is 0, so use the container's content height.
+      const cs = window.getComputedStyle(this.#container);
+      h = Math.max(0, this.#container.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0));
+      box.height = `${h}px`;
+    }
     const dpr = window.devicePixelRatio || 1;
     if (w === this.#w && h === this.#hgt && dpr === this.#dpr) return;
     this.#w = w;
