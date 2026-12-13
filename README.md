@@ -149,17 +149,19 @@ theirs, and Ctrl/Cmd/Alt shortcuts stay the browser's.
 ## Architecture
 
 ```mermaid
-flowchart LR
-  TD["Twelve Data<br/>REST + WebSocket"] --> SV["server/ (FastAPI)<br/>API key, seq + epoch,<br/>replay ring, history cache"]
-  SV --> FE["src/feed (optional)<br/>reconnect, replay,<br/>backfill, paging"]
+flowchart TB
+  TD["Twelve Data: REST + WebSocket"] --> SV["server/ (FastAPI): API key, seq, replay ring, cache"]
+  SV --> FE["src/feed (optional): reconnect, replay, backfill"]
+  OWN["or your own data"] --> BS
   FE --> BS
-  OWN["your own data"] --> BS
   subgraph CORE["src/core: pure TypeScript, no DOM, runs in node --test"]
-    BS["BarStore<br/>merge rules"] --> TC["TimeframeCache<br/>5m, 15m, 1h"] --> CM["ChartModel<br/>view, scales, crosshair"] --> RM["RenderModel<br/>plain data"]
+    BS["BarStore: merge rules"] --> TC["TimeframeCache: 5m, 15m, 1h"]
+    TC --> CM["ChartModel: view, scales, crosshair"]
+    CM --> RM["RenderModel: plain data"]
   end
-  WEB["src/platform<br/>mouse, touch, keys, resize"] -->|"panBy, zoomAt"| CM
-  RM --> CV["src/render<br/>Canvas 2D, 2 layers"]
-  RM -.-> FL["Flutter painter<br/>(not built: PORTING.md)"]
+  WEB["src/platform: mouse, touch, keys"] --> CM
+  RM --> CV["src/render: Canvas 2D"]
+  RM -.-> FL["Flutter painter (not built)"]
 ```
 
 The `RenderModel` is the seam: a Flutter `CustomPainter` can draw the same plain data. See [`PORTING.md`](PORTING.md).
