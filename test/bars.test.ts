@@ -145,6 +145,43 @@ test('pushBar: replaces a closed minute (authoritative), and is idempotent', () 
   assert.deepEqual(seqSnapshot(s), once);
 });
 
+test('rule 5: a late tick and the REST bar of its closed minute give the same candle in either order (D71)', () => {
+  const live = (): BarStore => {
+    const s = new BarStore();
+    s.pushTick({ time: T0 + 1, price: 100, seq: 1, volume: 1 });
+    s.pushTick({ time: T0 + 50, price: 104, seq: 3, volume: 1 });
+    s.pushTick({ time: T0 + M + 1, price: 105, seq: 4, volume: 1 }); // the minute closed
+    return s;
+  };
+  const late = { time: T0 + 30, price: 101, seq: 2, volume: 1 };
+  const rest = bar(T0, 100, 106, 99, 104, 3); // REST holds the late trade already
+  const a = live();
+  a.pushTick(late);
+  a.pushBar(rest);
+  const b = live();
+  b.pushBar(rest);
+  assert.equal(b.pushTick(late), 'late-fixed');
+  assert.deepEqual(snapshot(b), snapshot(a));
+  assert.equal(b.barAt(0)!.close, 104, 'not the late price');
+
+  // The same for a closed minute that came from setHistory or prependHistory.
+  const h = new BarStore();
+  h.setHistory([bar(T0 + M, 1, 4, 1, 3, 7), bar(T0 + 2 * M, 3, 3, 3, 3)]);
+  h.prependHistory([bar(T0, 1, 4, 1, 2, 9)]);
+  h.pushTick({ time: T0 + M + 5, price: 2, seq: 1, volume: 1 });
+  h.pushTick({ time: T0 + 5, price: 3, seq: 2, volume: 1 });
+  assert.deepEqual([h.barAt(1)!.close, h.barAt(1)!.volume], [3, 7]);
+  assert.deepEqual([h.barAt(0)!.close, h.barAt(0)!.volume], [2, 9]);
+});
+
+test('rule 5: the last history bar may be partial, so a late tick still updates its close (D71)', () => {
+  const s = new BarStore();
+  s.setHistory([bar(T0, 1, 1, 1, 1), bar(T0 + M, 2, 2, 2, 2)]); // fetched while minute 1 was forming
+  s.pushTick({ time: T0 + 2 * M, price: 9, seq: 2 });
+  assert.equal(s.pushTick({ time: T0 + M + 40, price: 5, seq: 1 }), 'late-fixed');
+  assert.deepEqual([s.barAt(1)!.high, s.barAt(1)!.close], [5, 5]);
+});
+
 test('pushBar: on the open minute with live ticks it merges and keeps the live close', () => {
   const s = new BarStore();
   s.pushBar(bar(T0, 1, 1, 1, 1));

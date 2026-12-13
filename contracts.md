@@ -52,7 +52,8 @@ export interface ChartEvents {
 - **BarStore** (base timeframe 60 s): parallel columns, sorted by `time`, no holes in the arrays:
   - `time: Float64Array`, `open/high/low/close/volume: Float64Array` (`volume` = `NaN` when unknown, never a fake 0,
     D32);
-  - `openSeq/closeSeq: Float64Array` (`-Infinity` = from history);
+  - `openSeq/closeSeq: Float64Array` (`-Infinity` = from history; `closeSeq = +Infinity` = a closed minute written by
+    REST, "after every tick", D71);
   - `seenSeq`: a bounded ring + set of the last **4,096** applied `seq` values (portable: an array + a hash set), so a
     duplicate of a *middle* `seq` (e.g. 102 between 101 and 103) is detected (D30);
   - `flags: Uint8Array` (bit 0 open, bit 1 live-touched, bit 2 late-fixed, bit 3 history).
@@ -99,7 +100,9 @@ export interface ChartEvents {
 5. **History vs live:** history bars have `openSeq = closeSeq = -Infinity`. Closed minutes from history are
    authoritative: `pushBar` replaces them. For the open minute, live ticks merge into the history bar (the live close
    wins because any real `seq` > `-Infinity`). A `pushBar` for the newest minute that already has live ticks merges
-   too (history open, max/min, the live close stays) instead of replacing it.
+   too (history open, max/min, the live close stays) instead of replacing it. A late tick for a minute that REST
+   already closed never changes its close or volume (REST holds that trade), so late → REST and REST → late give the
+   same candle (D71). Only the newest history bar may be partial, so ticks can still move its close.
 6. **Volume:** stored as `NaN` when unknown (the Twelve Data crypto WS gives no per-tick volume). A tick with a real
    `volume`: if the bar's volume is `NaN`, set it; otherwise add. Derived timeframes sum the non-NaN values (all NaN →
    NaN). `BarView.volume` = `null` for NaN; the legend shows "n/a", never 0 (D32).

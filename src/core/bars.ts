@@ -10,6 +10,8 @@ export const SEEN_SEQ_CAPACITY = 4096;
 const CHANGE_LOG_SIZE = 256;
 const INITIAL_CAPACITY = 1024;
 const NOT_OPEN = ~Flag.OPEN & 0xff;
+/** closeSeq of a closed minute written by REST: it counts as after every tick, so no late tick changes it (D71). */
+const REST_CLOSED = Infinity;
 
 export interface BarStoreOptions {
   /** Cap on stored base bars; the oldest are dropped. Default 50,000. */
@@ -330,7 +332,7 @@ export class BarStore implements SeriesView {
     const i = lowerBound(this.#time, n, c.time);
     if (this.#time[i] !== c.time) {
       // A missing minute in the middle (REST gap fill).
-      this.#insertAt(i, c.time, c.open, c.high, c.low, c.close, c.volume, -Infinity, -Infinity, Flag.HISTORY);
+      this.#insertAt(i, c.time, c.open, c.high, c.low, c.close, c.volume, -Infinity, REST_CLOSED, Flag.HISTORY);
       this.#commit(c.time);
       return;
     }
@@ -349,7 +351,7 @@ export class BarStore implements SeriesView {
       this.#close[i] = c.close;
       this.#volume[i] = c.volume;
       this.#openSeq[i] = -Infinity;
-      this.#closeSeq[i] = -Infinity;
+      this.#closeSeq[i] = i < n - 1 ? REST_CLOSED : -Infinity;
       this.#flags[i] = Flag.HISTORY;
     }
     this.#commit(c.time);
@@ -361,7 +363,7 @@ export class BarStore implements SeriesView {
     const keep = clean.length > this.#maxBars ? clean.slice(clean.length - this.#maxBars) : clean;
     this.#allocate(capacityFor(keep.length));
     this.#len = 0;
-    this.#writeHistory(keep, 0);
+    this.#writeHistory(keep, keep.length, keep.length - 1);
     this.#len = keep.length;
 
     this.#seenRing.fill(0);
@@ -388,7 +390,7 @@ export class BarStore implements SeriesView {
       const old = this.#columns();
       const oldFlags = this.#flags;
       this.#allocate(capacityFor(k + n));
-      this.#writeHistory(clean, 0, k);
+      this.#writeHistory(clean, k, n > 0 ? k : k - 1);
       const cols = this.#columns();
       for (let c = 0; c < cols.length; c++) cols[c]!.set(old[c]!.subarray(0, n), k);
       this.#flags.set(oldFlags.subarray(0, n), k);
@@ -412,8 +414,8 @@ export class BarStore implements SeriesView {
       this.#closeSeq[i] = seq;
       this.#close[i] = price;
     }
-    if (!Number.isNaN(vol)) {
-      const cur = this.#volume[i]!;
+    if (!Number.isNaN(vol) && this.#closeSeq[i] !== REST_CLOSED) {
+      const cur = this.#volume[i]!; // (the REST volume of a closed minute already holds this trade)
       this.#volume[i] = Number.isNaN(cur) ? vol : cur + vol;
     }
   }
@@ -467,11 +469,13 @@ export class BarStore implements SeriesView {
     this.#flags.set(oldFlags.subarray(0, this.#len));
   }
 
-  /** Write clean[0..to) as history bars starting at index `at` (capacity must already fit). */
-  #writeHistory(clean: readonly CleanBar[], at: number, to = clean.length): void {
-    for (let j = 0; j < to; j++) {
-      const c = clean[j]!;
-      const i = at + j;
+  /**
+   * Write clean[0..to) as history bars at index 0 (capacity must already fit). The first `closed` of them are closed
+   * minutes; the newest bar of all may still be forming, so live and late ticks can still move its close (D71).
+   */
+  #writeHistory(clean: readonly CleanBar[], to: number, closed: number): void {
+    for (let i = 0; i < to; i++) {
+      const c = clean[i]!;
       this.#time[i] = c.time;
       this.#open[i] = c.open;
       this.#high[i] = c.high;
@@ -479,7 +483,7 @@ export class BarStore implements SeriesView {
       this.#close[i] = c.close;
       this.#volume[i] = c.volume;
       this.#openSeq[i] = -Infinity;
-      this.#closeSeq[i] = -Infinity;
+      this.#closeSeq[i] = i < closed ? REST_CLOSED : -Infinity;
       this.#flags[i] = Flag.HISTORY;
     }
   }
