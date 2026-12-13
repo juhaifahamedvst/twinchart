@@ -347,6 +347,17 @@ test('feed: a failed page waits retryInS; a page that returns after a symbol swi
   h.feed.destroy();
 });
 
+test('feed: fast symbol switching: only the newest history is shown, whatever order the replies come in', async () => {
+  const h = harness();
+  h.ws().open();
+  for (const s of ['ETH/USD', 'SOL/USD', 'AAPL', 'BTC/USD']) h.feed.setSymbol(s);
+  assert.equal(h.reqs.length, 5);
+  await h.reqs[4]!.reply({ bars: [h.bar, h.bar, h.bar] }); // the newest answer first (3 bars) …
+  for (const i of [2, 0, 3, 1]) await h.reqs[i]!.reply({ bars: [h.bar] }); // … then the 4 old ones, out of order
+  assert.deepEqual(h.log.filter((x) => x[0] === 'history'), [['history', 3]]);
+  h.feed.destroy();
+});
+
 test('feed: destroy aborts in-flight backfill and paging requests', async () => {
   const h = harness();
   h.ws().open();
