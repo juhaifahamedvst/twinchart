@@ -1,11 +1,11 @@
 # STATE (update at every checkpoint, then commit, then /clear)
 
-- **Now:** 17:40 · **freeze-window loop running** (see "Freeze-window loop" below): sweeps 2–5 + the phone check (D71–D87)
-  deployed as revision `twinchart-00013-46f`, verified in prod → keep looping until 18:15 → 19:12 checks + video
-  · prod URL: https://twinchart-817307216482.me-central1.run.app
+- **Now:** 18:03 · **CODE FROZEN.** Sweeps 2–5, the phone check and the final suite (D71–D88) are live as revision
+  `twinchart-00014-62m`, verified in prod · prod URL: https://twinchart-817307216482.me-central1.run.app
+- **Deadlines (from the hosts, passed on by the owner):** GitHub commit before **19:30** · form + video before **20:30**.
 - **Decoded by:** the coach window (Hackathon-Prep), 12:15–12:45. `/hackday` was NOT used (its template assumes
   Lightweight Charts + MCP, which the task bans/doesn't ask for).
-- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D87) · PORTING.md · `examples/` · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
+- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D88) · PORTING.md · `examples/` · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
 
 - **13:30:** outside review applied (D30–D33): `seenSeq` ring, `prependHistory` + `setOptions`, volume NaN/null,
   client-side-only chaos, canvas zeroing + pointer capture. **Start K now.**
@@ -118,7 +118,7 @@
 ## Freeze-window loop (until 18:15) — after `/clear` + "read STATE.md", run this
 **Rule:** only bug fixes, each with a test; no features. Bug = reproduce → shrink → failing test → fix → mutation
 check → `npm test` → commit → `git push origin main` (public) → deploy → verify in prod → log it below.
-1. **Local:** `npm test` (115) · `npm run typecheck` · `npm run typecheck:examples` · `npm run build` ·
+1. **Local:** `npm test` (116) · `npm run typecheck` · `npm run typecheck:examples` · `npm run build` ·
    `uv run pytest -q` in `server/` (16). All must be green.
 2. **Prod:** `/health` live + 5 symbols subscribed · `/demo/` + `/examples/*` 200.
 3. **Chrome on prod demo** (the footer refreshes every 500 ms: wait ~0.7 s before reading it): drag, wheel, keys
@@ -206,19 +206,33 @@ build (`cmp`).
 - **Seen, not fixed (heals itself):** after a reconnect the last live minute keeps its live close until the next live tick
   triggers a backfill.
 
+**Final suite (17:41–18:03) [V]:** asked for by the owner. One weak spot fixed (D88), deployed as `twinchart-00014-62m` at 17:58
+(rollback: `twinchart-00013-46f`).
+- **Local:** 116 node + 16 pytest; typecheck 0; examples typecheck 0; build OK. **Fresh clone** of the public repo (before D88):
+  `npm ci`, 115 node + 16 pytest, build = the same bundles.
+- **Core stress run:** 15,000 random operations on the headless chart → no NaN, times in order, 5m/15m/1h = from scratch.
+- **Local app:** demo, 3 examples; server killed and restarted → `reconnecting` → 1 resync → live, 0 gaps.
+- **Prod, rev 13:** 5 symbols, 4 tf switches, ghost, real drag, wheel and keys, paging to 15,000 bars, all 6 Chaos actions,
+  examples destroy → all 0, 390 px pages, 0 ERROR logs, 0 replies of 5xx; private files → 404.
+- **Prod, rev 14:** bundles = local build; 5 symbols, tf 1.0–2.2 ms, Duplicate, Too late, Drop, Gap → filled 14:01:33 UTC,
+  100× create/destroy → all 0, 2 examples destroy → all 0.
+- **D88** both Gap runs were filled on the last of 4 tries → now 6 tries (75 s).
+- **Known limits:** a gap older than ~48 min stays hatched until a reload; after a reconnect the last live minute can show a
+  slightly wrong close until the next tick; iPhone Safari not tested.
+
 ## Next (in order)
-6. **Until 18:15:** run the loop above (one sweep per `/clear`). Log each sweep here.
+6. ~~Loop until 18:15~~ done. No more code changes or deploys.
 7. ~~Publish~~ done at 15:29 (D69).
-8. **19:12 checks:** `git status -sb` → `## main...origin/main` (in sync) · `gh repo view juhaifahamedvst/twinchart
+8. **Before 19:30, last check:** `git status -sb` → `## main...origin/main` (in sync) · `gh repo view juhaifahamedvst/twinchart
    --json visibility,defaultBranchRef` → PUBLIC + latest commit · prod `/health` → live, 5 symbols subscribed.
-9. **Video hygiene (19:12):** never show `.env` or the host email; close the Gmail / Slack / Secret Manager tabs;
+9. **Form + video before 20:30.** Video hygiene: never show `.env` or the host email; close the Gmail / Slack / Secret Manager tabs;
    `cls` (or a fresh terminal) before recording.
 
 ## Decisions log
-D1–D87 in DECISIONS.md. Add new ones as they happen.
+D1–D88 in DECISIONS.md. Add new ones as they happen.
 
 ## Open bugs
-- none known after sweep 5 (D71–D87)
+- none known after the final suite (D71–D88)
 
 ## Host answers (Slack / email)
 - **Feed key: the hosts gave a personal API key** (email from the host, 13 Dec; "just for you, don't share it").

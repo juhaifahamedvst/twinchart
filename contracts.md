@@ -191,7 +191,7 @@ Optional feed adapter (D51), a separate bundle so the chart API stays as in §1:
 `createFeed(chart, { server, symbol, outputsize?, onEvent? })` → `{ setSymbol, drop, backfill, loadOlder, stats,
 destroy }`. The sink it drives is `{ setHistory, prependHistory, pushBar, pushTick, setFeedStatus }` (a Chart fits).
 - `backfill()`: GET the last 10 bars (an automatic one after a longer hole asks for the whole hole, at most 50 bars, so
-  a hole over ~48 min keeps its older part hatched until a reload, D74) → `pushBar` each, retrying every 15 s (4 tries) until the page holds the last
+  a hole over ~48 min keeps its older part hatched until a reload, D74) → `pushBar` each, retrying every 15 s (6 tries, D88) until the page holds the last
   closed minute (REST lags ~25–30 s); also automatic, 30 s after a new live minute: twice per history load (closes
   the seam at the live edge, D55), then whenever the new live minute skipped minutes with no ticks (a quiet symbol
   or an upstream outage; back-to-back minutes cost no call, D70). Holes that appear while one waits its 30 s (a replay

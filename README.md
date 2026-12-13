@@ -157,11 +157,11 @@ Every number here was measured; how is in the last column.
 | Runtime dependencies | 0 | `npm ls --omit=dev` is empty |
 | Chart bundle (IIFE) | 69.5 KB raw · 18.6 KB gzip · 12.9 KB minified + gzip | `wc -c`, `gzip -9`, `esbuild --minify` (13 Dec 17:30) |
 | Feed adapter (IIFE) | 15.9 KB raw · 4.5 KB gzip · 3.0 KB minified + gzip | same |
-| Tests | 115 node + 16 pytest, all pass | `npm test`, `uv run --directory server pytest -q` |
+| Tests | 116 node + 16 pytest, all pass | `npm test`, `uv run --directory server pytest -q` |
 | First load on prod | 5,000 one-minute bars in 1,617 ms cold (server cache empty, so it includes the Twelve Data REST call) · 214 ms warm (server cache) | the feed's `history` event (fetch + parse + `setHistory`), Chrome, 13 Dec 15:25 (ETH/USD cold, BTC/USD warm) |
 | Timeframe switch, 20,000–25,000 bars | 1m→5m 3.2 ms · →1h 1.3 ms · →1m 1.6 ms · →15m 2.0 ms · →1m 0.8 ms | the `timeframe` event: `performance.now()` around the switch + a synchronous paint; prod, Chrome, 13 Dec 15:26, older pages loaded by panning left with the keyboard |
 | Create/destroy | 100× → every `debugStats()` count 0 | the demo's "100× create/destroy" button |
-| Twelve Data REST lag | a closed minute appears ~25–30 s later | 4 polls 10 s apart on prod (why the backfill waits 30 s, D55) |
+| Twelve Data REST lag | a closed minute appears 25–40 s later (once between 33 and 49 s) | BTC/USD and ETH/USD polled every ~5 s for 3 minutes on prod, 13 Dec 17:57; the 33–49 s from two Gap runs. Why the backfill waits 30 s and then tries for 75 s (D55, D88) |
 
 ## Run locally
 
