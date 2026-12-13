@@ -5,7 +5,10 @@ hackathon (13 Dec 2026): a pure-TypeScript core (data, merge rules, time/price m
 browser, a Canvas 2D renderer, and a thin web layer. 0 runtime dependencies.
 
 - **Live demo:** https://twinchart-817307216482.me-central1.run.app (live BTC/USD, ETH/USD, SOL/USD, EUR/USD, AAPL)
-- Why each choice was made: [`DECISIONS.md`](DECISIONS.md) · API and rules: [`contracts.md`](contracts.md)
+- **Examples:** https://twinchart-817307216482.me-central1.run.app/examples/ (script tag, ES module, iframe; TS in
+  [`examples/ts/main.ts`](examples/ts/main.ts))
+- Why each choice was made: [`DECISIONS.md`](DECISIONS.md) · API and rules: [`contracts.md`](contracts.md) · Flutter
+  port map: [`PORTING.md`](PORTING.md)
 
 ## Two things beyond a plain candle chart
 
@@ -22,17 +25,140 @@ browser, a Canvas 2D renderer, and a thin web layer. 0 runtime dependencies.
 Try the Chaos buttons in the demo (Drop socket, Duplicate, Reorder, Late, Too late, Gap): each fault is client-side
 only and the candles end up the same as with no fault.
 
+## Use it in 5 minutes
+
+The chart fills its container, so give the container a size. Times are **UTC epoch seconds**; timeframes are
+`60 | 300 | 900 | 3600`.
+
+**Script tag** (global `TwinChart`):
+
+```html
+<div id="chart" style="height: 400px"></div>
+<script src="dist/twinchart.iife.js"></script>
+<script>
+  const chart = TwinChart.createChart(document.getElementById('chart'));
+  chart.setHistory(bars);                           // [{ time, open, high, low, close, volume? }], any order
+  chart.pushTick({ time: 1765620000, price: 90123.4, seq: 1 }); // → 'applied' | 'new-bar' | 'duplicate' | …
+  // later: chart.destroy();                        // frees every listener, timer, observer and canvas
+</script>
+```
+
+**Live data from a TwinChart server** (the optional feed adapter, global `TwinChartFeed`): history over REST, then
+live ticks over one WebSocket, with reconnect + replay, backfill and scroll-left paging built in.
+
+```html
+<script src="dist/twinchart-feed.iife.js"></script>
+<script>
+  const feed = TwinChartFeed.createFeed(chart, { server: location.origin, symbol: 'BTC/USD' });
+  // later: feed.destroy(); chart.destroy();
+</script>
+```
+
+**ES module:**
+
+```js
+import { createChart } from './dist/twinchart.esm.js';
+const chart = createChart(el, { timeframe: 60, htfGhost: 3600 });
+```
+
+**TypeScript** (declarations in `dist/index.d.ts`; `package.json` maps `twinchart` and `twinchart/feed` to them):
+
+```ts
+import { createChart, type Chart, type TickResult } from 'twinchart';
+import { createFeed } from 'twinchart/feed';
+```
+
+It is not on npm: run `npm ci && npm run build`, then copy `dist/` or `npm install <path to this repo>`.
+[`examples/ts/main.ts`](examples/ts/main.ts) is type-checked against the built declarations by
+`npm run typecheck:examples` (one `@ts-expect-error` line proves the types are real, not `any`).
+
+**Inside an iframe:** works as is, e.g. `<iframe src="…/examples/script-tag.html?symbol=ETH/USD">`
+([`examples/iframe.html`](examples/iframe.html) has a resize button). The chart listens only on its own elements,
+never on `window`, and follows its container's size with a `ResizeObserver`.
+
+## API
+
+| Call | What it does |
+|---|---|
+| `createChart(el, options?)` | Creates a chart inside `el`. Options: `timeframe`, `timeZone` (IANA, labels only), `theme`, `lateWindowBuckets` (K, default 3), `maxBars` (default 50,000), `htfGhost` (default 3600, `null` = off) |
+| `setHistory(bars)` | Replaces all data (sorted or not, deduped by time) |
+| `prependHistory(bars)` | Adds older bars; the candles on screen stay where they are |
+| `pushTick({ time, price, volume?, seq? })` | Live update; returns `'applied' \| 'new-bar' \| 'duplicate' \| 'late-fixed' \| 'late-dropped' \| 'invalid'` |
+| `pushBar(bar)` | Idempotent upsert by time (REST backfill, closed bars) |
+| `setTimeframe(tf)` | Instant: derived from the 1-min bars in memory, keeps your place |
+| `setOptions(patch)` | Live changes: `htfGhost`, `theme`, `timeZone`, `lateWindowBuckets`, `timeframe` |
+| `setFeedStatus({ state, lastTickAt?, retryInS? })` | Drives the F1 badge (no badge until the first call) |
+| `resize(w?, h?)` | Fixed size, or re-measure the container |
+| `on('crosshair' \| 'rangeChange' \| 'timeframe', cb)` | Events; returns an unsubscribe function |
+| `getState()` | Plain JSON: visible range, OHLC summary, gaps, counters, feed |
+| `debugStats()` | Live `listeners`, `timers`, `rafs`, `observers`, `bars`; all 0 after `destroy()` |
+| `destroy()` | Frees everything; idempotent; afterwards every call is a safe no-op |
+
+Feed adapter: `createFeed(chart, { server, symbol, outputsize?, onEvent? })` → `{ setSymbol, drop, backfill,
+loadOlder, stats, destroy }`. Full types and rules: [`contracts.md`](contracts.md).
+
+**Gestures:** mouse drag pans, the wheel zooms at the cursor (Shift+wheel or a horizontal wheel pans), hover shows the
+crosshair. Touch: one finger pans, pinch zooms, a 400 ms long-press shows the crosshair (the OHLC readout stays in the
+top legend, never under the finger). **Fit** and **Live ›** buttons sit in the corner.
+
+## Edge cases are rules, and every rule has a test
+
+| Situation | What the chart does | Test |
+|---|---|---|
+| Same ticks in any order, with duplicates | Identical candles (open = lowest `seq`, close = highest, high/low = max/min) | `test/bars.test.ts` property test: 200 tick sets × 50 shuffles, run twice |
+| A duplicate `seq` (even an old one from the middle) | No change, counted (`dup 1`) | `bars.test.ts` rule 3 |
+| A late tick ≤ 3 minutes old | Fixes its candle (amber dot, `late-fixed`) | `bars.test.ts` rule 4 |
+| A late tick older than that | Quarantined: counted, never painted (no fake "god candle" wicks) | `bars.test.ts` rule 4 |
+| A minute with no ticks | A hatched gap, never a fake bar; the REST backfill fills it when it can | `bars.test.ts`, `frame.test.ts`, `feed.test.ts` backfill |
+| The socket drops | Reconnect with `lastSeq` + `epoch` → the server replays exactly the missed ticks; else REST resync | `feed.test.ts`, `server/test_app.py` |
+| NaN / Infinity / junk input | `'invalid'`, counted, nothing changes | `bars.test.ts` D36 |
+| 0 bars, a flat price, a 0×0 container | No NaN anywhere | `state.test.ts`, `pricescale.test.ts`, `frame.test.ts` |
+| 5m / 15m / 1h | Exactly the aggregation of the 1-min bars; incremental == from scratch | `test/timeframe.test.ts` |
+| Timeframe switch, new bars while scrolled back, older pages | The view keeps its place | `state.test.ts` rules 7–9 |
+| `src/core` touches the DOM or a clock | The test fails | `test/purity.test.ts` |
+
+## Architecture
+
+```
+ your data ──▶ src/core (pure TS, no DOM, runs in node --test)
+ or src/feed     BarStore (merge rules) ─▶ TimeframeCache ─▶ ChartModel ─▶ frame() ─▶ RenderModel (plain data)
+                                                                                         │
+ src/platform/web.ts: pointer, wheel, ResizeObserver, RAF, timers ── one Disposer   src/render/canvas.ts
+ (events become calls like panBy / zoomAt on the model)                              (Canvas 2D, 2 layers)
+
+ server/ (FastAPI): one upstream Twelve Data WebSocket ─▶ seq + epoch + replay ring ─▶ browsers; REST history cache
+```
+
+The `RenderModel` is the seam: a Flutter `CustomPainter` can draw the same plain data. See [`PORTING.md`](PORTING.md).
+
+## Measured
+
+Every number here was measured; how is in the last column.
+
+| What | Number | How |
+|---|---|---|
+| Runtime dependencies | 0 | `npm ls --omit=dev` is empty |
+| Chart bundle (IIFE) | 64.9 KB raw · 17.0 KB gzip · 11.9 KB minified + gzip | `wc -c`, `gzip -9`, `esbuild --minify` (13 Dec 15:16) |
+| Feed adapter (IIFE) | 15.4 KB raw · 4.4 KB gzip · 2.9 KB minified + gzip | same |
+| Tests | 78 node + 16 pytest, all pass | `npm test`, `uv run --directory server pytest -q` |
+| First load on prod | 5,000 one-minute bars in 1,367 ms (fetch + parse + `setHistory`) | the feed's `history` event, Chrome, 13 Dec 14:48 |
+| Timeframe switch, 20,000 bars | 1m→5m 5.0 ms · →1h 1.5 ms · →1m 0.8 ms | the `timeframe` event: `performance.now()` around the switch + a synchronous paint |
+| Create/destroy | 100× → every `debugStats()` count 0 | the demo's "100× create/destroy" button |
+| Twelve Data REST lag | a closed minute appears ~25–30 s later | 4 polls 10 s apart on prod (why the backfill waits 30 s, D55) |
+
 ## Run locally
 
 ```sh
 npm ci
 npm test                 # node --test (core, feed adapter, purity)
+npm run typecheck        # 3 configs (the core has no DOM types at all)
 npm run build            # dist/: twinchart.{esm,iife}.js, twinchart-feed.{esm,iife}.js, .d.ts
+npm run typecheck:examples
 
 # Chart only, in-page synthetic feed:
 npm run dev              # http://127.0.0.1:8077/demo/
 
-# Chart + server (synthetic feed, no API key needed):
+# Chart + server (synthetic feed, no API key needed); also serves /examples/:
 uv run --directory server pytest -q
 uv run --directory server uvicorn app:app --port 8078   # http://127.0.0.1:8078/
 ```
@@ -49,9 +175,33 @@ Real feed locally: `FEED=twelvedata` and `TWELVE_DATA_API_KEY` in a git-ignored 
 | `src/platform/` | DOM: pointer/wheel/resize/RAF, all in one `Disposer` |
 | `src/feed/` | Optional WebSocket adapter (separate bundle `TwinChartFeed`); the chart never sees sockets |
 | `server/` | FastAPI: one upstream Twelve Data WebSocket → `seq` + `epoch` + replay ring → browsers; REST history cache. The API key stays here |
+| `examples/` | Script tag, ES module, iframe, TypeScript |
+| `demo/` | The full demo: symbols, timeframes, ghost, Chaos panel, 100× create/destroy |
 
-## Data hygiene (honest)
+## Data hygiene: what we protect, and what can't be protected client-side
 
-The API key lives only on the server (Secret Manager in prod) and goes to Twelve Data in a header, never in a URL.
-Raw series sit in private class fields, not on `window` or in the DOM, and only the visible slice is drawn. But
-anything sent to a browser can be read by its user: client-side "protection" is not security.
+**What we do:**
+- The Twelve Data API key lives only on the server (Secret Manager in prod, a git- and docker-ignored `.env`
+  locally). It goes to Twelve Data in a header, never in a URL; it is never logged or sent to a browser. The browser
+  talks only to our server.
+- Raw series sit in private class fields (`#bars`), never on `window`, in `data-*` attributes or in DOM text. Only the
+  visible slice is turned into render data and drawn.
+- One upstream WebSocket is shared by all browsers, and the history proxy has a credit guard (≤ 60 upstream calls a
+  minute) and caches, so a busy page can't burn the key's credits.
+
+**What this does not stop.** Anything sent to a browser can be read by the person using it:
+- DevTools shows every `/api/history` JSON page and every WebSocket tick frame.
+- Any script on the page (or a browser extension) can wrap `WebSocket` or `fetch` and copy the data, or read the
+  canvas pixels. Private fields stop accidental leaks and casual scraping (`window.chart.bars`), not a determined user.
+- Our `/api/history` and `/ws` are public in this demo: anyone with the URL can use them, within the rate guard.
+
+So client-side "protection" is not security. Real protection is on the server: per-user sign-in and short-lived
+tokens, an entitlement check before streaming a symbol, per-user rate limits, and licensing terms (or delayed data)
+for what may be shown. Those are out of scope for this demo.
+
+## Data & licensing
+
+Market data comes from [Twelve Data](https://twelvedata.com) (REST `time_series` and the WebSocket price stream)
+through the key the hackathon hosts gave us, used only to run this demo. The data is theirs, not ours to
+redistribute. On Sunday only crypto trades; stocks and FX show `connected · no trades … (market may be closed)`.
+The chart shows facts (prices, times, counts); nothing here is financial advice.
