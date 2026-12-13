@@ -1,3 +1,5 @@
+![TwinChart: one portable chart core, many renderers](docs/images/banner.png)
+
 # TwinChart
 
 **One portable chart core, many renderers.** A lean, dependency-free live candlestick chart for the Twelve Data
@@ -147,6 +149,10 @@ theirs, and Ctrl/Cmd/Alt shortcuts stay the browser's.
 | Keys: Ctrl+F, Ctrl+−, Alt+← | Left to the browser | `test/keys.test.ts` |
 
 ## Architecture
+
+![Twelve Data, then the server, the feed adapter, the pure TypeScript core and the Canvas 2D renderer; the web layer feeds the core; Flutter is a future renderer](docs/images/architecture.png)
+
+In detail, with the folder names:
 
 ```mermaid
 flowchart TB
