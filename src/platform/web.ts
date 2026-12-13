@@ -27,6 +27,10 @@ const BUTTON_CSS =
   'position:absolute;z-index:2;padding:4px 10px;font:12px system-ui,sans-serif;border-radius:4px;cursor:pointer;' +
   'border:1px solid rgba(255,255,255,0.2);background:rgba(30,36,44,0.9);color:#d6dbe1;';
 
+/** Touch screens: thumb-sized (D80). */
+const TOUCH_FIT_W = 48;
+const TOUCH_BUTTON_CSS = 'height:40px;min-width:44px;font-size:14px;box-sizing:border-box;';
+
 export class WebHost {
   readonly disposer: Disposer;
   #container: HTMLElement;
@@ -50,6 +54,7 @@ export class WebHost {
   #press: { id: number; x: number; y: number; off: () => void } | null = null; // a pending touch long-press
   #crossId: number | null = null; // the touch pointer that drives the crosshair after a long-press
   #clock = false;
+  #coarse = false; // the main pointer is a finger
 
   constructor(container: HTMLElement, handlers: HostHandlers, draw: (dirty: number) => void) {
     this.#container = container;
@@ -62,6 +67,7 @@ export class WebHost {
       cancelFrame: (id) => window.cancelAnimationFrame(id),
     });
 
+    this.#coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
     const doc = container.ownerDocument;
     this.#wrap = doc.createElement('div');
     this.#wrap.style.cssText =
@@ -148,10 +154,17 @@ export class WebHost {
     this.#plotW = plotW;
     const right = this.#w - plotW + 8;
     const bottom = this.#hgt - plotH + 8;
-    this.#fitBtn.style.right = `${right}px`;
+    if (this.#coarse) {
+      // Big buttons at the bottom left: at the right they would cover the newest candles (D80).
+      this.#fitBtn.style.left = '8px';
+      this.#fitBtn.style.width = `${TOUCH_FIT_W}px`;
+      this.#liveBtn.style.left = `${8 + TOUCH_FIT_W + 8}px`;
+    } else {
+      this.#fitBtn.style.right = `${right}px`;
+      this.#liveBtn.style.right = `${right + 48}px`;
+    }
     this.#fitBtn.style.bottom = `${bottom}px`;
     this.#fitBtn.style.display = hasData ? '' : 'none';
-    this.#liveBtn.style.right = `${right + 48}px`;
     this.#liveBtn.style.bottom = `${bottom}px`;
     this.#liveBtn.style.display = showLive ? '' : 'none';
   }
@@ -174,7 +187,7 @@ export class WebHost {
     const b = this.#container.ownerDocument.createElement('button');
     b.type = 'button';
     b.textContent = text;
-    b.style.cssText = BUTTON_CSS;
+    b.style.cssText = BUTTON_CSS + (this.#coarse ? TOUCH_BUTTON_CSS : '');
     this.disposer.listen(b, 'click', onClick);
     this.#wrap.appendChild(b);
     return b;

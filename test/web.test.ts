@@ -45,7 +45,7 @@ function fakeEl(tag: string, box: Container) {
   };
 }
 
-async function host(box: Container) {
+async function host(box: Container, coarse = false) {
   Object.assign(globalThis, {
     window: {
       devicePixelRatio: 2,
@@ -53,6 +53,7 @@ async function host(box: Container) {
       clearTimeout() {},
       requestAnimationFrame: () => 1,
       cancelAnimationFrame() {},
+      matchMedia: (q: string) => ({ matches: coarse && q === '(pointer: coarse)' }),
       getComputedStyle: () => ({ paddingTop: `${box.pad}px`, paddingBottom: `${box.pad}px` }),
     },
   });
@@ -75,7 +76,8 @@ async function host(box: Container) {
   const h = new WebHost(container, { resize: (w: number, hh: number) => void sizes.push([w, hh]) }, () => {});
   const wrap = made[0]!;
   const canvas = made.find((e) => e.tag === 'canvas')!;
-  return { h, wrap, canvas, sizes };
+  const [fit, live] = made.filter((e) => e.tag === 'button');
+  return { h, wrap, canvas, sizes, fit: fit!.style, live: live!.style };
 }
 
 test('the chart fills the content box: padding on the container never cuts the axes off (D77)', async () => {
@@ -101,5 +103,28 @@ test('a container with only a min-height still shows the chart (D77)', async () 
   const { h, wrap, sizes } = await host({ w: 480, h: 300, pad: 10, definite: false });
   assert.deepEqual(sizes.at(-1), [480, 300]);
   assert.deepEqual([wrap.clientWidth, wrap.clientHeight], [480, 300]);
+  h.destroy();
+});
+
+const px = (v: string | undefined): number => parseFloat(v ?? 'NaN');
+
+test('touch: Fit and Live are thumb-sized, apart from each other and away from the newest candle (D80)', async () => {
+  const { h, fit, live } = await host({ w: 370, h: 300, pad: 0, definite: true }, true);
+  h.placeButtons(300, 276, true, true);
+  for (const b of [fit, live]) {
+    assert.ok(px(b['height']) >= 40 && px(b['min-width']) >= 44, JSON.stringify(b));
+    assert.equal(b['right'], undefined, 'the newest candle is at the right edge');
+    assert.equal(b['bottom'], '32px', 'just above the time axis');
+  }
+  assert.equal(fit['left'], '8px');
+  assert.ok(px(live['left']) >= px(fit['left']) + px(fit['width']) + 8, 'at least 8 px between them');
+  h.destroy();
+});
+
+test('mouse: Fit and Live stay small, at the bottom right (D80)', async () => {
+  const { h, fit, live } = await host({ w: 1000, h: 300, pad: 0, definite: true });
+  h.placeButtons(930, 276, true, true);
+  assert.deepEqual([fit['right'], fit['bottom'], fit['left'], fit['height']], ['78px', '32px', undefined, undefined]);
+  assert.deepEqual([live['right'], live['bottom']], ['126px', '32px']);
   h.destroy();
 });
