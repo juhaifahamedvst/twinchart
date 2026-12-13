@@ -123,11 +123,17 @@ touch, the OHLC readout goes to the top legend, never under the finger (D22).
   per minute (far below the Pro limit of 610), otherwise 429 + `retryInS`.
 - `WS /ws` (browser ↔ server):
   - client → server: `{ "type": "hello", "symbol": "BTC/USD", "lastSeq": 123 | null, "epoch": "…" | null }`
-  - server → client: `{ "type": "welcome", "epoch": "…", "replayed": n }` then for each tick
+  - server → client: `{ "type": "welcome", "epoch": "…", "replayed": n, "symbol": "BTC/USD" }` then for each tick
     `{ "type": "tick", "symbol": "BTC/USD", "t": 1765620000, "price": 90123.4, "seq": 124 }`
-  - if `epoch` differs or `lastSeq` is older than the ring buffer: `{ "type": "resync" }` → the client re-fetches
-    history and merges (idempotent).
-  - `{ "type": "status", "upstream": "live"|"reconnecting" }` when the upstream changes.
+  - if `epoch` differs, or `lastSeq` is older than the ring buffer or newer than the server's seq:
+    `{ "type": "resync" }` → the client re-fetches history (idempotent). Order: welcome → resync? → replayed ticks →
+    status → live ticks (replay and subscribe happen in one event-loop turn: no gap, no duplicate).
+  - `{ "type": "status", "upstream": "live"|"reconnecting" }` after every welcome and when the upstream changes.
+  - `{ "type": "ping", "t": … }` after 15 s without other messages (the client's watchdog is 35 s) (D52).
+  - `{ "type": "error", "error": "unknown symbol" }` for a bad `hello`. A client queue past 3,000 messages is
+    dropped and gets `resync` (a slow tab never slows the others).
+- History errors: 400 `{error}` (bad symbol/interval/`end_date`), 429 `{error, retryInS}` (guard), 502 `{error}`
+  (Twelve Data failed and nothing is cached); a cached page is served with `stale: true` when upstream fails.
 - The server reads `TWELVE_DATA_API_KEY` and **strips** whitespace/newlines (defence in depth: a trailing newline breaks
   the auth header, as on Fri 11 Dec) (D35).
 - Upstream: one Twelve Data WS (`wss://ws.twelvedata.com/v1/quotes/price`), subscribe to all `SYMBOLS`, wait for
@@ -149,3 +155,7 @@ touch, the OHLC readout goes to the top legend, never under the finger (D22).
 
 `dist/twinchart.esm.js`, `dist/twinchart.iife.js` (global `TwinChart`), `dist/index.d.ts`. The demo and examples load
 only from `dist/`.
+
+Optional feed adapter (D51), a separate bundle so the chart API stays as in §1: `dist/twinchart-feed.esm.js`,
+`dist/twinchart-feed.iife.js` (global `TwinChartFeed`), `dist/feed/index.d.ts`:
+`createFeed(chart, { server, symbol, outputsize?, onEvent? })` → `{ setSymbol, drop, stats, destroy }`.

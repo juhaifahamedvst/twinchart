@@ -1,0 +1,17 @@
+[project]
+name = "twinchart-server"
+version = "0.1.0"
+description = "TwinChart fan-out server: one upstream Twelve Data WebSocket, seq + epoch + replay, history cache. The key stays here."
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.165",
+    "uvicorn[standard]>=0.56",
+    "websockets>=17",
+    "httpx>=0.29",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false

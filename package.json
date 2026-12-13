@@ -22,7 +22,7 @@
   "scripts": {
     "test": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.core.json && tsc -p tsconfig.test.json && tsc -p tsconfig.json --noEmit",
-    "build": "esbuild src/index.ts --bundle --format=esm --target=es2022 --outfile=dist/twinchart.esm.js && esbuild src/index.ts --bundle --format=iife --global-name=TwinChart --target=es2022 --outfile=dist/twinchart.iife.js && tsc -p tsconfig.json",
+    "build": "esbuild src/index.ts --bundle --format=esm --target=es2022 --outfile=dist/twinchart.esm.js && esbuild src/index.ts --bundle --format=iife --global-name=TwinChart --target=es2022 --outfile=dist/twinchart.iife.js && esbuild src/feed/index.ts --bundle --format=esm --target=es2022 --outfile=dist/twinchart-feed.esm.js && esbuild src/feed/index.ts --bundle --format=iife --global-name=TwinChartFeed --target=es2022 --outfile=dist/twinchart-feed.iife.js && tsc -p tsconfig.json",
     "dev": "esbuild src/index.ts --bundle --format=iife --global-name=TwinChart --target=es2022 --outfile=dist/twinchart.iife.js --watch=forever --servedir=. --serve=127.0.0.1:8077"
   },
   "devDependencies": {

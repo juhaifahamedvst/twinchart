@@ -18,14 +18,17 @@
 <body>
   <header>
     <b>TwinChart</b>
-    <span>synthetic feed ·</span>
+    <span id="source">loading ·</span>
+    <span id="symbols"></span>
     <span id="tfs"></span>
+    <button id="drop" hidden>Drop socket</button>
     <button id="stress">100× create/destroy</button>
     <span id="stressOut"></span>
   </header>
   <div id="chart"></div>
   <footer id="status"></footer>
   <script src="../dist/twinchart.iife.js"></script>
+  <script src="../dist/twinchart-feed.iife.js"></script>
   <script>
     (() => {
       'use strict';
@@ -43,15 +46,58 @@
       }
 
       let chart = TwinChart.createChart(el, { timeframe: 60 });
-      chart.setHistory(bars);
-      chart.setFeedStatus({ state: 'live' });
+      let feed = null;
+      let feedInfo = () => '';
+      const source = document.getElementById('source');
 
-      // ~1 tick per second, with a server-style seq.
-      let seq = 0;
-      setInterval(() => {
-        p = Math.max(1000, p + (Math.random() - 0.5) * 30);
-        chart.pushTick({ time: Math.floor(Date.now() / 1000), price: Math.round(p * 100) / 100, seq: ++seq });
-      }, 1000);
+      // Server mode: the TwinChart server answers /api/symbols → real history + live ticks over one WebSocket.
+      function startServer(symbols) {
+        source.textContent = 'server feed ·';
+        let replayed = 0;
+        let historyNote = '';
+        const onEvent = (e) => {
+          if (e.type === 'welcome') replayed = e.replayed;
+          if (e.type === 'history') historyNote = `history ${e.bars} bars in ${Math.round(e.ms)} ms`;
+          if (e.type === 'history-error') historyNote = `history failed (${e.error}), retry in ${e.retryInS} s`;
+        };
+        feed = TwinChartFeed.createFeed(chart, { server: location.origin, symbol: symbols[0], onEvent });
+        feedInfo = () => {
+          const f = feed.stats();
+          return `feed ${f.state} · ${f.symbol} · lastSeq ${f.lastSeq} · replayed ${replayed} · ` +
+            `reconnects ${f.reconnects} · resyncs ${f.resyncs} · ${historyNote}\n`;
+        };
+        const box = document.getElementById('symbols');
+        const btns = symbols.map((sym, i) => {
+          const b = document.createElement('button');
+          b.textContent = sym;
+          b.className = i === 0 ? 'on' : '';
+          b.onclick = () => {
+            feed.setSymbol(sym);
+            btns.forEach((x) => (x.className = x === b ? 'on' : ''));
+          };
+          box.appendChild(b);
+          return b;
+        });
+        const drop = document.getElementById('drop');
+        drop.hidden = false;
+        drop.onclick = () => feed.drop();
+      }
+
+      // Local mode (npm run dev): an in-page random walk with a server-style seq.
+      function startLocal() {
+        source.textContent = 'synthetic feed (in page) ·';
+        chart.setHistory(bars);
+        chart.setFeedStatus({ state: 'live' });
+        let seq = 0;
+        setInterval(() => {
+          p = Math.max(1000, p + (Math.random() - 0.5) * 30);
+          chart.pushTick({ time: Math.floor(Date.now() / 1000), price: Math.round(p * 100) / 100, seq: ++seq });
+        }, 1000);
+      }
+
+      fetch('/api/symbols')
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error('no server'))))
+        .then(startServer, startLocal);
 
       // Timeframe buttons.
       const tfs = document.getElementById('tfs');
@@ -96,6 +142,7 @@
           `tf ${s.tf / 60}m · bars ${s.bars} · visible ${s.visible ? s.visible.bars : 0} · live edge ${s.atLiveEdge} · ` +
           `gaps in view ${s.gaps.length} · dup ${s.counters.duplicates} late-fixed ${s.counters.lateFixed} ` +
           `late-dropped ${s.counters.lateDropped} · ${lastSwitch}\n` +
+          feedInfo() +
           `debugStats ${JSON.stringify(d)}`;
       }, 500);
     })();

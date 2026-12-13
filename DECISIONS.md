@@ -97,7 +97,27 @@ Also taken: `canvas.width = canvas.height = 0` in `destroy()` (frees backing mem
 Measured in the demo (Chrome, 4,321 bars, [V] 14:05): tf switch 1m→5m **2.8 ms** (first build), →1h **0.8 ms**;
 100× create/destroy → `debugStats()` max after destroy = all 0; one global (`TwinChart`); IIFE bundle 53.5 KB.
 
+## Added during step L: server, feed adapter, container (13 Dec, 14:15–)
+
+| # | Decision | Chose | Rejected | Why | Evidence |
+|---|---|---|---|---|---|
+| D49 | Server shape | FastAPI, one `Hub` whose methods are all sync and run on the event loop (publish, hello, leave); one writer task per browser socket fed by a queue; the reader only parses `hello` | Locks; a writer per message | No `await` between "snapshot the ring for replay" and "subscribe" means no tick can fall between them or arrive twice | 14 pytest tests incl. "reconnect replays exactly the missed ticks in order", "wrong epoch / too old / future lastSeq → resync" [V] |
+| D50 | Ticks during a history load | The adapter opens the socket first and **buffers** ticks while `/api/history` loads, then `setHistory` + flushes the buffer (same path for `resync` and symbol switch) | History first, then the socket | The ticks between the REST answer and the socket opening would be lost (a wrong close/high/low on the newest bar) | Test "ticks that arrive while history loads are applied after setHistory, in order" [V] |
+| D51 | Where the WS adapter lives | `src/feed/` as a **separate bundle** (`TwinChartFeed`, 10 KB IIFE), driving only `setHistory`/`pushTick`/`setFeedStatus` | Methods on the chart; adapter code inside the demo page | The chart never knows about sockets (CLAUDE.md rule 3) and its public API stays exactly as contracted; an app with its own transport skips the bundle | `npm run build` → `dist/twinchart-feed.iife.js` 10.2 KB [V] |
+| D52 | Detecting a dead socket | Server `ping` after 15 s idle; client watchdog 35 s → drop + reconnect with backoff 1→15 s (×0.5–1 jitter) | Trusting `onclose` | A half-open TCP connection never fires `close`; closed markets (EUR/USD, AAPL on Sunday) send no ticks, so silence alone can't mean "dead" | Test "the watchdog catches a silent one" [V] |
+| D53 | Local feed without a key | `FEED=synthetic`: a seeded random walk per symbol, ~1 tick/s, and the server folds its own ticks into 1-min bars | Generating history only at start | A resync after minutes of live ticks would otherwise show a fake gap | Test "synthetic history folds live ticks into bars"; Chrome: server restart → resync 1 → live [V 14:21] |
+| D54 | Container | One image: node:26-slim builds the bundles, python:3.14-slim + uv runs the server, serving `/dist` and `/demo` (one URL, no CORS) | Two services; a CDN for the bundles | One Cloud Run service is the proven deploy (Fri/Sat dry run); the demo's `../dist/` path works the same under `npm run dev` | Local `docker build` [see STATE] |
+
+Measured locally [V 14:20]: real feed (our Basic key, BTC/USD only, D26): `subscribe-status ok=['BTC/USD']`, ~1 tick/s,
+5,000 bars of history in 1,054 ms in the browser; synthetic: Drop socket → reconnect 1, replayed 1; server restart →
+new epoch → resync → live; `/health` clients back to 1 (old sockets cleaned).
+
 ## Tried and changed (fill in during the build)
+- `constructor(readonly url: string)` in a test fake → Node's strip-only TypeScript refuses parameter properties
+  (`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`); written as a plain field [V].
+- Seen in Chrome with the real feed: REST history ends a minute or two before "now", so a hatched gap shows between
+  the last history bar and the first live bar. Honest (F1), but ugly on load → G: a small REST backfill after the
+  first live minute closes.
 - `npm run dev` with `--watch` exits at once when started in the background ("stopped automatically because stdin was
   closed"); changed to `--watch=forever` [V].
 - Mutation check on `zoomAt` (cursor anchor removed) → the zoom test fails [V].
