@@ -1,10 +1,10 @@
 # STATE (update at every checkpoint, then commit, then /clear)
 
-- **Now:** 15:28 · **Z work done** (examples, README, PORTING.md, keyboard; in prod) → freeze 18:15 → next: publish
-  the repo at 19:12 (see Next) · prod URL: https://twinchart-817307216482.me-central1.run.app
+- **Now:** 15:29 · **Z work done + pushed to the public GitHub repo** (D69) → freeze 18:15 → 19:12 video (see Next)
+  · prod URL: https://twinchart-817307216482.me-central1.run.app
 - **Decoded by:** the coach window (Hackathon-Prep), 12:15–12:45. `/hackday` was NOT used (its template assumes
   Lightweight Charts + MCP, which the task bans/doesn't ask for).
-- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D68) · PORTING.md · `examples/` · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
+- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D69) · PORTING.md · `examples/` · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
 
 - **13:30:** outside review applied (D30–D33): `seenSeq` ring, `prependHistory` + `setOptions`, volume NaN/null,
   client-side-only chaos, canvas zeroing + pointer capture. **Start K now.**
@@ -107,17 +107,22 @@
 - Local (synthetic): all 3 examples, destroy → all 0, canvases removed; demo keys; 100× create/destroy → all 0.
 - Commits `3ee3d6c`, `3a1c9f8`, `a41c697`, `6995c0e` + this checkpoint.
 
+## Published early (15:29) [V] (D69)
+- The GitHub repo https://github.com/juhaifahamedvst/twinchart was already PUBLIC with 1 commit. Count-only key scan
+  (both keys vs full history + tracked files): **0 / 0 / 0 / 0**, stash 0; positive control found the variable
+  name 13×. Author email kept (owner's call). Pushed `662ab44..0d84c0b`; GitHub `main` = local `main`.
+- Before the push: 83 node + 16 pytest pass. Prod `/health` live, 5 symbols subscribed; `/demo/` and the 3
+  `/examples/` pages 200.
+
 ## Next (in order)
-6. **Until the 18:15 freeze:** nothing required is left. Only small, tested fixes; no new features. Run `npm test`
-   before any commit.
-7. **Publish at 19:12 (the owner confirms each step):** a count-only scan that the key value never appears in git
-   history (prints a number, never the key); check that the commit author email is OK to be public; create the
-   public GitHub repo and push.
+6. **Until the 18:15 freeze:** nothing required is left. Only small, tested fixes; no new features. For each fix:
+   `npm test` → commit → `git push origin main` (the repo is public now).
+7. ~~Publish~~ done at 15:29 (above). At 19:12 just re-check: `git status -sb` in sync, prod `/health` live.
 8. **Video hygiene (19:12):** never show `.env` or the host email; close the Gmail/Slack/Secret Manager tabs; `cls` (or
    a fresh terminal) before recording.
 
 ## Decisions log
-D1–D68 in DECISIONS.md. Add new ones as they happen.
+D1–D69 in DECISIONS.md. Add new ones as they happen.
 
 ## Open bugs
 - none yet
