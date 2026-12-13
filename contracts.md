@@ -124,6 +124,12 @@ prevDistPx, distPx)` (factor = `distPx / prevDistPx`, so in and out are symmetri
 to a bar), `fit(state)`, `goLive(state)`. They return a new viewport; the web layer only maps events to these calls. On
 touch, the OHLC readout goes to the top legend, never under the finger (D22).
 
+**Keyboard (platform, D66):** `keyAction(e, plotW)` in `src/platform/keys.ts` (pure) → the same calls: ←/→ `panBy(±10%
+of the plot)` (Shift 50%), ↑ `+` `=` `zoomAt(plotW, 1.25)`, ↓ `-` `_` `zoomAt(plotW, 0.8)`, `F` `fit`, `End` `goLive`,
+`Esc` hides the crosshair. One `keydown` listener on the chart's own focusable wrapper (`tabIndex 0`,
+`role="application"`, an `aria-label` listing the keys), never on `window`; Ctrl/Cmd/Alt combos are ignored;
+`preventDefault` only for handled keys. `pointerdown` focuses the chart.
+
 ## 4. Server (`server/app.py`, FastAPI): the key stays here
 
 - `GET /health` → `{ status: 'live'|'connecting'|'lost', epoch, symbols: { [symbol]: { lastSeq, lastTickAge } },
@@ -170,7 +176,9 @@ touch, the OHLC readout goes to the top legend, never under the finger (D22).
 ## 5. Bundles
 
 `dist/twinchart.esm.js`, `dist/twinchart.iife.js` (global `TwinChart`), `dist/index.d.ts`. The demo and examples load
-only from `dist/`.
+only from `dist/`. `package.json` `exports`: `twinchart` → the chart, `twinchart/feed` → the feed adapter (types +
+ESM). `examples/` (script tag, ESM, iframe, TS) is served by the server at `/examples/` (D65); `examples/ts/main.ts`
+is type-checked against `dist/*.d.ts` by `npm run typecheck:examples`.
 
 Optional feed adapter (D51), a separate bundle so the chart API stays as in §1: `dist/twinchart-feed.esm.js`,
 `dist/twinchart-feed.iife.js` (global `TwinChartFeed`), `dist/feed/index.d.ts`:

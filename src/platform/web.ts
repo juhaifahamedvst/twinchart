@@ -2,6 +2,7 @@
 // frame, all registered in one Disposer. It turns events into calls on the handlers; no chart math here (D23).
 
 import { Disposer } from './disposer.ts';
+import { KEY_HELP, keyAction } from './keys.ts';
 
 export const DIRTY_MAIN = 1;
 export const DIRTY_OVERLAY = 2;
@@ -40,6 +41,7 @@ export class WebHost {
   #draw: (dirty: number) => void;
   #w = 0;
   #hgt = 0;
+  #plotW = 0;
   #dpr = 1;
   #fixed: { w: number; h: number } | null = null;
   #pointers = new Map<number, { x: number; y: number }>();
@@ -62,7 +64,11 @@ export class WebHost {
 
     const doc = container.ownerDocument;
     this.#wrap = doc.createElement('div');
-    this.#wrap.style.cssText = 'position:relative;width:100%;height:100%;overflow:hidden;user-select:none;';
+    this.#wrap.style.cssText =
+      'position:relative;width:100%;height:100%;overflow:hidden;user-select:none;';
+    this.#wrap.tabIndex = 0; // keyboard: Tab to the chart, or click it (D66)
+    this.#wrap.setAttribute('role', 'application');
+    this.#wrap.setAttribute('aria-label', KEY_HELP);
     this.#main = doc.createElement('canvas');
     this.#over = doc.createElement('canvas');
     for (const c of [this.#main, this.#over]) {
@@ -139,6 +145,7 @@ export class WebHost {
   }
 
   placeButtons(plotW: number, plotH: number, showLive: boolean, hasData: boolean): void {
+    this.#plotW = plotW;
     const right = this.#w - plotW + 8;
     const bottom = this.#hgt - plotH + 8;
     this.#fitBtn.style.right = `${right}px`;
@@ -214,7 +221,8 @@ export class WebHost {
       }
       const p = this.#local(e);
       this.#pointers.set(e.pointerId, p);
-      e.preventDefault();
+      e.preventDefault(); // this also blocks the default focus, so focus by hand (keyboard, D66)
+      this.#wrap.focus({ preventScroll: true });
       this.#cancelPress();
       if (this.#crossId !== null) {
         // A second finger ends the crosshair: pinch wins.
@@ -279,6 +287,19 @@ export class WebHost {
     d.listen<Event>(el, 'contextmenu', (e) => e.preventDefault()); // the long-press menu on mobile
     d.listen<PointerEvent>(el, 'pointerleave', (e) => {
       if (e.pointerType !== 'touch' && !this.#pointers.has(e.pointerId)) this.#h.leave();
+    });
+
+    // Keyboard, only while this chart has focus (never on window, D66). Only handled keys are taken.
+    d.listen<KeyboardEvent>(this.#wrap, 'keydown', (e) => {
+      const plotW = this.#plotW || this.#w;
+      const a = keyAction(e, plotW);
+      if (!a) return;
+      e.preventDefault();
+      if (a.type === 'pan') this.#h.pan(a.dx);
+      else if (a.type === 'zoom') this.#h.zoom(plotW, a.factor); // anchored at the right edge: live stays in view
+      else if (a.type === 'fit') this.#h.fit();
+      else if (a.type === 'live') this.#h.live();
+      else this.#h.leave();
     });
 
     d.listen<WheelEvent>(

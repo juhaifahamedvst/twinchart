@@ -100,6 +100,9 @@ loadOlder, stats, destroy }`. Full types and rules: [`contracts.md`](contracts.m
 **Gestures:** mouse drag pans, the wheel zooms at the cursor (Shift+wheel or a horizontal wheel pans), hover shows the
 crosshair. Touch: one finger pans, pinch zooms, a 400 ms long-press shows the crosshair (the OHLC readout stays in the
 top legend, never under the finger). **Fit** and **Live ›** buttons sit in the corner.
+**Keyboard** (after a click on the chart, or Tab to it): ← → pan (Shift: faster), ↑ ↓ or + − zoom, F fits, End
+jumps to live, Esc hides the crosshair. Keys work only while the chart has focus, so the page and other charts keep
+theirs, and Ctrl/Cmd/Alt shortcuts stay the browser's.
 
 ## Edge cases are rules, and every rule has a test
 
@@ -116,6 +119,7 @@ top legend, never under the finger). **Fit** and **Live ›** buttons sit in the
 | 5m / 15m / 1h | Exactly the aggregation of the 1-min bars; incremental == from scratch | `test/timeframe.test.ts` |
 | Timeframe switch, new bars while scrolled back, older pages | The view keeps its place | `state.test.ts` rules 7–9 |
 | `src/core` touches the DOM or a clock | The test fails | `test/purity.test.ts` |
+| Keys: Ctrl+F, Ctrl+−, Alt+← | Left to the browser | `test/keys.test.ts` |
 
 ## Architecture
 
@@ -123,7 +127,7 @@ top legend, never under the finger). **Fit** and **Live ›** buttons sit in the
  your data ──▶ src/core (pure TS, no DOM, runs in node --test)
  or src/feed     BarStore (merge rules) ─▶ TimeframeCache ─▶ ChartModel ─▶ frame() ─▶ RenderModel (plain data)
                                                                                          │
- src/platform/web.ts: pointer, wheel, ResizeObserver, RAF, timers ── one Disposer   src/render/canvas.ts
+ src/platform/web.ts: pointer, wheel, keys, ResizeObserver, RAF, timers ── one Disposer   src/render/canvas.ts
  (events become calls like panBy / zoomAt on the model)                              (Canvas 2D, 2 layers)
 
  server/ (FastAPI): one upstream Twelve Data WebSocket ─▶ seq + epoch + replay ring ─▶ browsers; REST history cache
@@ -138,9 +142,9 @@ Every number here was measured; how is in the last column.
 | What | Number | How |
 |---|---|---|
 | Runtime dependencies | 0 | `npm ls --omit=dev` is empty |
-| Chart bundle (IIFE) | 64.9 KB raw · 17.0 KB gzip · 11.9 KB minified + gzip | `wc -c`, `gzip -9`, `esbuild --minify` (13 Dec 15:16) |
+| Chart bundle (IIFE) | 66.6 KB raw · 17.6 KB gzip · 12.3 KB minified + gzip | `wc -c`, `gzip -9`, `esbuild --minify` (13 Dec 15:21) |
 | Feed adapter (IIFE) | 15.4 KB raw · 4.4 KB gzip · 2.9 KB minified + gzip | same |
-| Tests | 78 node + 16 pytest, all pass | `npm test`, `uv run --directory server pytest -q` |
+| Tests | 83 node + 16 pytest, all pass | `npm test`, `uv run --directory server pytest -q` |
 | First load on prod | 5,000 one-minute bars in 1,367 ms (fetch + parse + `setHistory`) | the feed's `history` event, Chrome, 13 Dec 14:48 |
 | Timeframe switch, 20,000 bars | 1m→5m 5.0 ms · →1h 1.5 ms · →1m 0.8 ms | the `timeframe` event: `performance.now()` around the switch + a synchronous paint |
 | Create/destroy | 100× → every `debugStats()` count 0 | the demo's "100× create/destroy" button |
@@ -172,7 +176,7 @@ Real feed locally: `FEED=twelvedata` and `TWELVE_DATA_API_KEY` in a git-ignored 
 |---|---|
 | `src/core/` | Pure TS: bar store + merge rules, derived timeframes, scales, chart model, render model. No DOM (a test and a DOM-free tsconfig enforce it) |
 | `src/render/` | Canvas 2D painter of the render model |
-| `src/platform/` | DOM: pointer/wheel/resize/RAF, all in one `Disposer` |
+| `src/platform/` | DOM: pointer/wheel/keyboard/resize/RAF, all in one `Disposer`; the key map (`keys.ts`) is pure |
 | `src/feed/` | Optional WebSocket adapter (separate bundle `TwinChartFeed`); the chart never sees sockets |
 | `server/` | FastAPI: one upstream Twelve Data WebSocket → `seq` + `epoch` + replay ring → browsers; REST history cache. The API key stays here |
 | `examples/` | Script tag, ES module, iframe, TypeScript |
