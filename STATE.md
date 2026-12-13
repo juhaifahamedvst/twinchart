@@ -1,11 +1,11 @@
 # STATE (update at every checkpoint, then commit, then /clear)
 
-- **Now:** 16:41 · **freeze-window loop running** (see "Freeze-window loop" below): sweeps 2 + 3 (D71–D78) deployed as
-  revision `twinchart-00010-t97`, verified in prod → keep looping until 18:15 → 19:12 checks + video
+- **Now:** 16:55 · **freeze-window loop running** (see "Freeze-window loop" below): sweeps 2 + 3 + the phone check (D71–D81)
+  deployed as revision `twinchart-00011-67h`, verified in prod → keep looping until 18:15 → 19:12 checks + video
   · prod URL: https://twinchart-817307216482.me-central1.run.app
 - **Decoded by:** the coach window (Hackathon-Prep), 12:15–12:45. `/hackday` was NOT used (its template assumes
   Lightweight Charts + MCP, which the task bans/doesn't ask for).
-- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D78) · PORTING.md · `examples/` · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
+- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D81) · PORTING.md · `examples/` · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
 
 - **13:30:** outside review applied (D30–D33): `seenSeq` ring, `prependHistory` + `setOptions`, volume NaN/null,
   client-side-only chaos, canvas zeroing + pointer capture. **Start K now.**
@@ -118,7 +118,7 @@
 ## Freeze-window loop (until 18:15) — after `/clear` + "read STATE.md", run this
 **Rule:** only bug fixes, each with a test; no features. Bug = reproduce → shrink → failing test → fix → mutation
 check → `npm test` → commit → `git push origin main` (public) → deploy → verify in prod → log it below.
-1. **Local:** `npm test` (99) · `npm run typecheck` · `npm run typecheck:examples` · `npm run build` ·
+1. **Local:** `npm test` (104) · `npm run typecheck` · `npm run typecheck:examples` · `npm run build` ·
    `uv run pytest -q` in `server/` (16). All must be green.
 2. **Prod:** `/health` live + 5 symbols subscribed · `/demo/` + `/examples/*` 200.
 3. **Chrome on prod demo** (the footer refreshes every 500 ms: wait ~0.7 s before reading it): drag, wheel, keys
@@ -165,6 +165,17 @@ check → `npm test` → commit → `git push origin main` (public) → deploy �
 - **Seen, not fixed (not wrong):** SOL/USD prices show 5 decimals (`57.26000`), because FX prices need them; past
   50,000 bars (`maxBars`, 10 pages) the demo stops paging without saying so.
 
+**Phone check (16:42–16:55) [V]:** asked for by the owner. Real phone emulation (headless Chrome, DevTools protocol, real
+touch) at 390×664, 390×844, 360×640, 844×390. 3 fixes, deployed as `twinchart-00011-67h` at 16:51 (rollback:
+`twinchart-00010-t97`). 104 node + 16 pytest; typecheck 0; prod bundles = local build.
+- **Worked already:** drag, pinch (39 → 16 → 39 bars), long-press, Live, no accidental page zoom or scroll.
+- **D79** the wrapped legend (D72) hid the candles → one compact box; the 1h ghost's text only with the long-press.
+- **D80** Fit / Live 48×40 and 54×40 px on touch, bottom left; the mouse layout is unchanged.
+- **D81** demo CSS under 480 px: chart 317 → 428 px of 664, 265 → 394 px of 640; all 17 buttons visible; empty favicon.
+- Prod after the deploy: all gestures + a tap on Fit and Live, 0 page errors. Desktop: 4 tf switches 1.0–2.2 ms, 5
+  symbols, Duplicate, Too late, Drop, Reorder 5, Late → `late-fixed`, 100× create/destroy → all 0, 0 console errors.
+- **Not checked:** a real phone, iOS Safari.
+
 ## Next (in order)
 6. **Until 18:15:** run the loop above (one sweep per `/clear`). Log each sweep here.
 7. ~~Publish~~ done at 15:29 (D69).
@@ -174,10 +185,10 @@ check → `npm test` → commit → `git push origin main` (public) → deploy �
    `cls` (or a fresh terminal) before recording.
 
 ## Decisions log
-D1–D78 in DECISIONS.md. Add new ones as they happen.
+D1–D81 in DECISIONS.md. Add new ones as they happen.
 
 ## Open bugs
-- none known after sweep 3 (D71–D78)
+- none known after the phone check (D71–D81)
 
 ## Host answers (Slack / email)
 - **Feed key: the hosts gave a personal API key** (email from the host, 13 Dec; "just for you, don't share it").
