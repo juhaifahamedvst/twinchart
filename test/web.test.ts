@@ -46,12 +46,14 @@ function fakeEl(tag: string, box: Container) {
 }
 
 async function host(box: Container, coarse = false) {
+  const frames: (() => void)[] = [];
+  const draws: number[] = [];
   Object.assign(globalThis, {
     window: {
       devicePixelRatio: 2,
       setTimeout: () => 1,
       clearTimeout() {},
-      requestAnimationFrame: () => 1,
+      requestAnimationFrame: (fn: () => void) => frames.push(fn),
       cancelAnimationFrame() {},
       matchMedia: (q: string) => ({ matches: coarse && q === '(pointer: coarse)' }),
       getComputedStyle: () => ({ paddingTop: `${box.pad}px`, paddingBottom: `${box.pad}px` }),
@@ -73,11 +75,14 @@ async function host(box: Container, coarse = false) {
   const sizes: number[][] = [];
   const path: string = '../src/platform/web.ts'; // not a literal: this test project has no DOM types
   const { WebHost } = await import(path);
-  const h = new WebHost(container, { resize: (w: number, hh: number) => void sizes.push([w, hh]) }, () => {});
+  const h = new WebHost(container, { resize: (w: number, hh: number) => void sizes.push([w, hh]) }, (d: number) => void draws.push(d));
   const wrap = made[0]!;
   const canvas = made.find((e) => e.tag === 'canvas')!;
   const [fit, live] = made.filter((e) => e.tag === 'button');
-  return { h, wrap, canvas, sizes, fit: fit!.style, live: live!.style };
+  /** Run the pending animation frames. */
+  const paint = (): void => frames.splice(0).forEach((fn) => fn());
+  const setDpr = (v: number): void => void ((globalThis as unknown as { window: { devicePixelRatio: number } }).window.devicePixelRatio = v);
+  return { h, wrap, canvas, sizes, fit: fit!.style, live: live!.style, frames, draws, paint, setDpr };
 }
 
 test('the chart fills the content box: padding on the container never cuts the axes off (D77)', async () => {
@@ -132,5 +137,22 @@ test('mouse: Fit and Live stay small, at the bottom right (D80)', async () => {
   h.placeButtons(930, 276, true, true);
   assert.deepEqual([fit['right'], fit['bottom'], fit['left'], fit['height']], ['78px', '32px', undefined, undefined]);
   assert.deepEqual([live['right'], live['bottom']], ['126px', '32px']);
+  h.destroy();
+});
+
+test('a new pixel ratio (another monitor, browser zoom) re-sizes the canvas of a fixed-size chart (D87)', async () => {
+  const { h, canvas, frames, draws, paint, setDpr } = await host({ w: 500, h: 150, pad: 0, definite: true });
+  paint();
+  assert.deepEqual([canvas.width, canvas.height], [1000, 300]);
+  draws.length = 0;
+  setDpr(1.25); // the CSS size is the same, so no ResizeObserver callback
+  h.requestDraw(2); // the next redraw: a tick, the 1 s clock or the mouse
+  paint();
+  assert.deepEqual([canvas.width, canvas.height, canvas.style.width], [625, 188, '500px']);
+  assert.deepEqual(draws, [3], 'one full draw in the same frame: no blank canvas in between');
+  assert.equal(frames.length, 0);
+  h.requestDraw(2);
+  paint();
+  assert.deepEqual(draws, [3, 2], 'an overlay draw stays an overlay draw');
   h.destroy();
 });

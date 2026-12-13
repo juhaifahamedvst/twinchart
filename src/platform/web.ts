@@ -123,6 +123,8 @@ export class WebHost {
     if (this.#rafPending || this.disposer.disposed) return;
     this.#rafPending = true;
     this.disposer.frame(() => {
+      // Another monitor or a browser zoom: the CSS size can stay the same, so no ResizeObserver callback (D87).
+      if ((window.devicePixelRatio || 1) !== this.#dpr) this.#measure();
       this.#rafPending = false;
       const d = this.#dirty;
       this.#dirty = 0;
