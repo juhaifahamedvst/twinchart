@@ -99,7 +99,8 @@ loadOlder, stats, destroy }`. Full types and rules: [`contracts.md`](contracts.m
 
 **Gestures:** mouse drag pans, the wheel zooms at the cursor (Shift+wheel or a horizontal wheel pans), hover shows the
 crosshair. Touch: one finger pans, pinch zooms, a 400 ms long-press shows the crosshair (the OHLC readout stays in the
-top legend, never under the finger). **Fit** and **Live ›** buttons sit in the corner.
+top legend, never under the finger; on a phone the long-press also shows the 1h ghost's numbers). **Fit** and
+**Live ›** buttons sit in the corner, bigger on a touch screen.
 **Keyboard** (after a click on the chart, or Tab to it): ← → pan (Shift: faster), ↑ ↓ or + − zoom, F fits, End
 jumps to live, Esc hides the crosshair. Keys work only while the chart has focus, so the page and other charts keep
 theirs, and Ctrl/Cmd/Alt shortcuts stay the browser's.
@@ -116,7 +117,8 @@ theirs, and Ctrl/Cmd/Alt shortcuts stay the browser's.
 | A minute with no ticks | A hatched gap, never a fake bar; the REST backfill fills it when it can (also later in the session, when a live minute skips minutes, D70) | `bars.test.ts`, `frame.test.ts`, `feed.test.ts` backfill + "skips minutes" |
 | The socket drops | Reconnect with `lastSeq` + `epoch` → the server replays exactly the missed ticks; else REST resync | `feed.test.ts`, `server/test_app.py` |
 | The server can't be reached at load | `offline · retrying in N s`, not "reconnecting" (D75) | `feed.test.ts`, `honest.test.ts` |
-| A narrow chart (a phone) | The legend and the badge wrap; no value is cut off (D72) | `text.test.ts` |
+| A narrow chart (a phone) | The legend and the badge wrap, so no value is cut off, in one compact box that leaves the candles visible (D72, D79) | `text.test.ts`, `overlay.test.ts` |
+| A finger instead of a mouse | Fit and Live are thumb-sized and away from the newest candles (D80) | `web.test.ts` |
 | Nights and weekends without bars (stocks) | Time labels never overlap (D73) | `frame.test.ts` |
 | NaN / Infinity / junk input | `'invalid'`, counted, nothing changes | `bars.test.ts` D36 |
 | 0 bars, a flat price, a 0×0 container | No NaN anywhere | `state.test.ts`, `pricescale.test.ts`, `frame.test.ts` |
@@ -147,9 +149,9 @@ Every number here was measured; how is in the last column.
 | What | Number | How |
 |---|---|---|
 | Runtime dependencies | 0 | `npm ls --omit=dev` is empty |
-| Chart bundle (IIFE) | 67.9 KB raw · 18.1 KB gzip · 12.5 KB minified + gzip | `wc -c`, `gzip -9`, `esbuild --minify` (13 Dec 16:35) |
+| Chart bundle (IIFE) | 68.9 KB raw · 18.4 KB gzip · 12.8 KB minified + gzip | `wc -c`, `gzip -9`, `esbuild --minify` (13 Dec 16:50) |
 | Feed adapter (IIFE) | 15.3 KB raw · 4.4 KB gzip · 2.9 KB minified + gzip | same |
-| Tests | 99 node + 16 pytest, all pass | `npm test`, `uv run --directory server pytest -q` |
+| Tests | 104 node + 16 pytest, all pass | `npm test`, `uv run --directory server pytest -q` |
 | First load on prod | 5,000 one-minute bars in 1,617 ms cold (server cache empty, so it includes the Twelve Data REST call) · 214 ms warm (server cache) | the feed's `history` event (fetch + parse + `setHistory`), Chrome, 13 Dec 15:25 (ETH/USD cold, BTC/USD warm) |
 | Timeframe switch, 20,000–25,000 bars | 1m→5m 3.2 ms · →1h 1.3 ms · →1m 1.6 ms · →15m 2.0 ms · →1m 0.8 ms | the `timeframe` event: `performance.now()` around the switch + a synchronous paint; prod, Chrome, 13 Dec 15:26, older pages loaded by panning left with the keyboard |
 | Create/destroy | 100× → every `debugStats()` count 0 | the demo's "100× create/destroy" button |

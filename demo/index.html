@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>TwinChart demo</title>
+  <link rel="icon" href="data:," />
   <style>
     html, body { margin: 0; height: 100%; background: #0b0e12; color: #d6dbe1; font: 13px system-ui, sans-serif; }
     body { display: flex; flex-direction: column; }
@@ -13,6 +14,19 @@
     button.on { background: #2b6cb0; border-color: #2b6cb0; }
     #chart { flex: 1; min-height: 240px; margin: 0 10px; }
     footer { padding: 6px 10px; color: #8b95a1; font: 12px ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+    /* A phone: title + timeframes on row 1, symbols on row 2, small footer, so the chart gets most of the screen (D81). */
+    @media (max-width: 480px) {
+      header { gap: 4px; padding: 4px 8px; }
+      header b { margin-right: 2px; }
+      header button { padding: 6px 7px; font-size: 12px; }
+      #source { display: none; }
+      #tfs { order: 1; }
+      #symbols { order: 2; }
+      #stress { order: 3; }
+      #stressOut { order: 4; }
+      #chart { margin: 0 4px; }
+      footer { padding: 4px 8px; font-size: 9px; }
+    }
   </style>
 </head>
 <body>

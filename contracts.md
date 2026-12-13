@@ -81,7 +81,8 @@ export interface ChartEvents {
 - **F1 marks (D62):** the `open` candle gets a dashed box; `late-fixed` candles a small dot (`Theme.warn`).
 - **F2 ghost (D63):** one ghost per higher-tf bar overlapping the view; `x1..x2` = the candles of its bucket on the
   index axis; the forming one (the last bucket, not over by the clock) reaches to where its last bar will be. Never
-  part of the autoscale (rule 10). `ghostLegend` = the ghost bar holding the legend bar (`1h  O … · forming|closed`).
+  part of the autoscale (rule 10). On a narrow chart (the main legend wraps) the painter shows `ghostLegend` only with
+  the crosshair, so the candles stay visible (D79). `ghostLegend` = the ghost bar holding the legend bar (`1h  O … · forming|closed`).
 
 ## 3. Merge rules (the heart; every rule has a test)
 

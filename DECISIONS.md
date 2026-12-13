@@ -163,6 +163,18 @@ Also: the synthetic server now keeps **20,000** bars per symbol (4 pages), so pa
 | D77 | Measuring the chart | Measure the chart's own **wrapper** (the content box); an explicit `resize(w, h)` sizes the wrapper too; a container with only a `min-height` uses its content height | Measuring the container's `clientWidth/Height` (the old way); asking users to add an inner div | `clientWidth` includes padding, so a padded card cut off the price and time axes (canvas 480 × 150 in a 420 × 90 box). The wrapper clips, so `resize(400, 150)` in a div without a height showed nothing at all. A judge wiring it in can hit both in the first minute | `test/web.test.ts` (a small fake DOM; 3 tests, all failed before; 3 mutations caught). Chrome, prod before: 420×90 vs 480×150, wrapper height 0; local after: 4 containers, wrapper = canvas in each, destroy → all 0 [V 16:33] |
 | D78 | The demo on a phone | The status footer may break inside a word (`overflow-wrap: anywhere`) | Hiding the footer on phones | The `debugStats` JSON has no spaces, so a 390 px wide page was 419 px wide and scrolled sideways under the chart | Chrome, 390 px iframe: `scrollWidth` 419 → 390 [V 16:33] |
 
+## Added in the freeze window: phone check (13 Dec, 16:42–)
+
+Measured in **real phone emulation** (headless Chrome over the DevTools protocol: mobile metrics, `pointer: coarse`, real
+touch input) at 390×664, 390×844, 360×640 and 844×390. Already fine before these fixes: drag, pinch (39 → 16 → 39 bars),
+long-press, Live, no page zoom or scroll by accident.
+
+| # | Decision | Chose | Rejected | Why | Evidence |
+|---|---|---|---|---|---|
+| D79 | The legend on a phone must not hide the candles | A wrapped text is **one box** with 16 px lines; the ghost's text row waits for the crosshair (long-press) while the main legend wraps; a pure `layoutPills()` places the boxes so they never cover each other | D72's first layout (one 24 px row per line); a smaller font; pushing the candles down (the price scale would depend on the text) | D72 made the text complete but let it cover the plot: 360 px, AAPL → 6 rows = 144 of ~216 px, with the newest candles underneath. The ghost candle itself stays visible | `test/overlay.test.ts` (3 tests, 4 mutations caught): the text ends at ≤ 70 px (BTC, 370 px wide) and ≤ 90 px (AAPL with volume, 340 px); wide charts unchanged (rows at y = 4, 28) [V 16:49] |
+| D80 | Fit and Live for thumbs | On `pointer: coarse`: 40 px high, ≥ 48 px wide, at the **bottom left** | Bigger buttons in the old place (bottom right); 44 px for a mouse too | D20 promised "big, thumb-friendly", but they were 35×26 and 49×26 px. At the bottom right they sit on the newest candles, so bigger would hide more of what matters most | `test/web.test.ts` (2 tests, 3 mutations caught); phone emulation: 48×40 and 54×40 px, 8 px apart, a real tap on Live works [V 16:49] |
+| D81 | The demo page on a phone | CSS only, under 480 px: title + timeframes on row 1, symbols on row 2, a 9 px footer, no "server feed" text. Also an empty favicon (its 404 was the only console error) | Hiding the Chaos panel or the footer; a scrolling button bar (hidden buttons are not found) | The chart had 48% of an iPhone screen and 41% of a small Android one; now 64% and 62%, with all 17 buttons visible | Phone emulation: chart 317 → 428 px at 390×664, 265 → 394 px at 360×640 [V 16:49] |
+
 ## Tried and changed (fill in during the build)
 - `constructor(readonly url: string)` in a test fake → Node's strip-only TypeScript refuses parameter properties
   (`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`); written as a plain field [V].
@@ -186,6 +198,9 @@ Also: the synthetic server now keeps **20,000** bars per symbol (4 pages), so pa
 - F1 badge v1 kept the chart's last-tick time across `setHistory`. Found in review before testing on prod: after a
   symbol switch (BTC/USD → AAPL on Sunday) the badge would say "live · last tick 30 s ago" for a minute, using BTC's
   ticks. v2: `setHistory` forgets it (test "setHistory forgets the last tick") [V].
+- Legend v1 on a phone (D72) wrapped every line into its own 24 px row. Complete, but on a 360 px phone it covered two
+  thirds of the plot. Found by looking at a phone screenshot, not by a test: the test only checked that no text was cut
+  off. v2: D79, with a test on how much is covered [V 16:43].
 - Keyboard focus ring v1 used `outline-offset:-2px`: the ring was drawn but hidden under the two absolutely-placed
   canvases (computed `outline: auto`, nothing visible). v2: no offset, so the browser's own ring shows outside the
   chart. It also shows after a mouse click (Chrome reports `:focus-visible` true for our scripted `focus()`): kept,
