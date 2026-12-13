@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TwinChart · ES module, your own data</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b0e12; color: #d6dbe1; font: 13px system-ui, sans-serif; }
+    body { display: flex; flex-direction: column; }
+    p { margin: 8px 10px; }
+    button { background: #1e242c; color: #d6dbe1; border: 1px solid #333c47; border-radius: 4px; padding: 3px 9px; cursor: pointer; }
+    #chart { flex: 1; min-height: 200px; }
+    #out { font: 12px ui-monospace, Consolas, monospace; }
+  </style>
+</head>
+<body>
+  <p>
+    <b>ES module</b> + your own data (no server: random numbers, not a market).
+    <span id="tfs"></span> <button id="destroy">destroy()</button>
+    <span id="out"></span>
+  </p>
+  <div id="chart"></div>
+
+  <script type="module">
+    import { createChart } from '../dist/twinchart.esm.js';
+
+    const chart = createChart(document.getElementById('chart'), { timeframe: 60, htfGhost: 3600 });
+
+    // Your data: 1-min bars, times in UTC epoch seconds (any order; duplicates by time are merged).
+    const now = Math.floor(Date.now() / 1000);
+    const start = Math.floor(now / 60) * 60 - 600 * 60;
+    let price = 100;
+    const bars = [];
+    for (let i = 0; i < 600; i++) {
+      const open = price;
+      price = Math.max(1, price + (Math.random() - 0.5));
+      const high = Math.max(open, price) + Math.random() * 0.3;
+      const low = Math.min(open, price) - Math.random() * 0.3;
+      bars.push({ time: start + i * 60, open, high, low, close: price });
+    }
+    chart.setHistory(bars);
+    chart.setFeedStatus({ state: 'live' }); // optional: turns on the F1 status badge
+
+    // Live ticks: give each a seq, so duplicates and reordering are handled (pushTick returns what happened).
+    let seq = 0;
+    const timer = setInterval(() => {
+      price = Math.max(1, price + (Math.random() - 0.5) * 0.2);
+      chart.pushTick({ time: Math.floor(Date.now() / 1000), price, seq: ++seq });
+    }, 1000);
+
+    // Events: the crosshair bar, outside the chart.
+    const out = document.getElementById('out');
+    chart.on('crosshair', (p) => {
+      out.textContent = p && p.bar
+        ? `${new Date(p.time * 1000).toISOString().slice(11, 16)} UTC close ${p.bar.close.toFixed(2)} (${p.bar.provenance})`
+        : '';
+    });
+
+    // Timeframes are derived from the 1-min bars in memory: no network call.
+    for (const [tf, name] of [[60, '1m'], [300, '5m'], [900, '15m'], [3600, '1h']]) {
+      const b = document.createElement('button');
+      b.textContent = name;
+      b.onclick = () => chart.setTimeframe(tf);
+      document.getElementById('tfs').appendChild(b);
+    }
+
+    document.getElementById('destroy').onclick = () => {
+      clearInterval(timer);
+      chart.destroy();
+      out.textContent = `debugStats() → ${JSON.stringify(chart.debugStats())}`;
+    };
+  </script>
+</body>
+</html>

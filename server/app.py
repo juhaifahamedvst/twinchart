@@ -463,6 +463,6 @@ def root() -> RedirectResponse:
     return RedirectResponse("/demo/")
 
 
-for name in ("dist", "demo"):
+for name in ("dist", "demo", "examples"):
     if (ROOT / name).is_dir():
-        app.mount(f"/{name}", StaticFiles(directory=ROOT / name, html=(name == "demo")), name=name)
+        app.mount(f"/{name}", StaticFiles(directory=ROOT / name, html=(name != "dist")), name=name)

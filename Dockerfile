@@ -18,6 +18,7 @@ COPY server/pyproject.toml server/uv.lock ./
 RUN uv sync --frozen --no-dev
 COPY server/app.py ./
 COPY demo/ /srv/demo/
+COPY examples/ /srv/examples/
 COPY --from=web /web/dist /srv/dist
 ENV PORT=8080 FEED=twelvedata
 # Cloud Run sends traffic to $PORT; bind 0.0.0.0 or nothing outside the container can reach it

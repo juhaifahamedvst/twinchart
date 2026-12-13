@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TwinChart · script tag</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b0e12; color: #d6dbe1; font: 13px system-ui, sans-serif; }
+    body { display: flex; flex-direction: column; }
+    p { margin: 8px 10px; }
+    button { background: #1e242c; color: #d6dbe1; border: 1px solid #333c47; border-radius: 4px; padding: 3px 9px; cursor: pointer; }
+    #chart { flex: 1; min-height: 200px; }
+  </style>
+</head>
+<body>
+  <p>
+    <b>Script tag (IIFE)</b> + the optional feed adapter: live 1-min candles from this server.
+    <button id="destroy">destroy()</button> <span id="out"></span>
+  </p>
+  <div id="chart"></div>
+
+  <!-- 1. The chart (global TwinChart) and, optionally, the feed adapter (global TwinChartFeed). -->
+  <script src="../dist/twinchart.iife.js"></script>
+  <script src="../dist/twinchart-feed.iife.js"></script>
+  <script>
+    // 2. Create the chart in any sized element. It fills the element and follows its size.
+    const chart = TwinChart.createChart(document.getElementById('chart'));
+
+    // 3. Feed it: history over REST, then live ticks over one WebSocket (reconnect + replay built in).
+    //    ?symbol=ETH/USD picks another symbol. Without our server the badge says "offline · retrying".
+    const symbol = new URLSearchParams(location.search).get('symbol') || 'BTC/USD';
+    const feed = TwinChartFeed.createFeed(chart, { server: location.origin, symbol });
+
+    // 4. Clean up: every listener, timer, observer and canvas is freed.
+    document.getElementById('destroy').onclick = () => {
+      feed.destroy();
+      chart.destroy();
+      const f = feed.stats();
+      document.getElementById('out').textContent =
+        `chart.debugStats() → ${JSON.stringify(chart.debugStats())} · feed listeners ${f.listeners}, timers ${f.timers}`;
+    };
+  </script>
+</body>
+</html>

@@ -129,6 +129,14 @@ def test_symbols_and_health(hub):
         assert set(h) >= {"status", "epoch", "symbols", "clients"}
 
 
+def test_examples_and_demo_are_served(hub):
+    with TestClient(server.app) as c:
+        r = c.get("/examples/")
+        assert r.status_code == 200 and "TwinChart examples" in r.text
+        assert c.get("/examples/esm.html").status_code == 200
+        assert c.get("/demo/").status_code == 200
+
+
 def test_history_validates_input(hub):
     with TestClient(server.app) as c:
         assert c.get("/api/history", params={"symbol": "NOPE"}).status_code == 400

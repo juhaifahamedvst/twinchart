@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TwinChart · examples</title>
+  <style>
+    html, body { margin: 0; background: #0b0e12; color: #d6dbe1; font: 14px/1.5 system-ui, sans-serif; }
+    main { max-width: 720px; margin: 24px auto; padding: 0 16px; }
+    a { color: #6cb6ff; }
+    code { font: 13px ui-monospace, Consolas, monospace; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>TwinChart examples</h1>
+    <p>Each one loads only the built bundles from <code>/dist/</code>. View the page source: it is the whole example.</p>
+    <ul>
+      <li><a href="script-tag.html">script-tag.html</a>: a <code>&lt;script&gt;</code> tag (global <code>TwinChart</code>) +
+        the optional feed adapter: live BTC/USD in 3 lines. <code>?symbol=ETH/USD</code> for another symbol.</li>
+      <li><a href="esm.html">esm.html</a>: an ES module import with your own data (<code>setHistory</code>,
+        <code>pushTick</code>, <code>setTimeframe</code>, <code>on('crosshair')</code>, <code>destroy()</code>).</li>
+      <li><a href="iframe.html">iframe.html</a>: the script-tag example inside an iframe, with a resize button.</li>
+      <li><code>examples/ts/main.ts</code> (in the repo): TypeScript usage, type-checked against
+        <code>dist/index.d.ts</code> by <code>npm run typecheck:examples</code>.</li>
+      <li><a href="../demo/">The full demo</a>: symbols, timeframes, the HTF ghost, the Chaos panel, 100× create/destroy.</li>
+    </ul>
+  </main>
+</body>
+</html>
