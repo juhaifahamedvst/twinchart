@@ -72,7 +72,8 @@ export interface ChartEvents {
    real repeated trade, so it is applied. That's why the feed adapter always sends `seq`, and REST data goes through
    `pushBar` (idempotent by time).
 4. **Late ticks:** a tick for an older bucket within `lateWindowBuckets` of the newest bar → it merges into that bar,
-   flagged `late-fixed`. Older than that → `'late-dropped'` + counter (the REST backfill corrects history).
+   flagged `late-fixed`. Older than that → `'late-dropped'` = **quarantined**: counted and shown in the F1 counters,
+   never painted (late prints make fake "god candle" wicks, D16). The REST backfill corrects history.
 5. **History vs live:** history bars have `openSeq = closeSeq = -Infinity`. Closed minutes from history are
    authoritative: `pushBar` replaces them. For the open minute, live ticks merge into the history bar (the live close
    wins because any real `seq` > `-Infinity`).
@@ -81,7 +82,18 @@ export interface ChartEvents {
 7. **Viewport on new data:** if the user is at the live edge, the view follows; if they scrolled back, the view stays
    put ("jump to live" button appears).
 8. **Timeframe switch:** keep the time at the view's right edge (or the crosshair time if it is shown) and map it to
-   the new index space. 0 network calls.
+   the new index space. 0 network calls. The forming higher-timeframe bar already holds its ticks (D17).
+9. **Prepend:** merging bars older than the first stored bar keeps the same candles on screen (the view is anchored by
+   time, not by index) (D15).
+10. **Autoscale:** the price range = the min low / max high of the **visible candles only** (+ padding). The HTF ghost
+    and overlays never change it (D20). It expands at once and shrinks lazily (no jumps); no animation (D18).
+
+## 3b. Gesture math (pure core functions, D23)
+
+`panBy(state, dxPx)`, `zoomAt(state, anchorXPx, factor)` (anchor stays under the cursor), `pinch(state, centerXPx,
+prevDistPx, distPx)` (factor = `distPx / prevDistPx`, so in and out are symmetric), `crosshairAt(state, xPx, yPx)` (snaps
+to a bar), `fit(state)`, `goLive(state)`. They return a new viewport; the web layer only maps events to these calls. On
+touch, the OHLC readout goes to the top legend, never under the finger (D22).
 
 ## 4. Server (`server/app.py`, FastAPI): the key stays here
 

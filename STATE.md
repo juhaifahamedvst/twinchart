@@ -27,5 +27,17 @@ D1–D14 in DECISIONS.md. Add new ones as they happen.
 ## Open bugs
 - none yet
 
-## Host answers (Slack)
-- prepared code allowed? · feed key? · video format? · judging criteria?: fill in when the hosts answer.
+## Host answers (Slack / email)
+- **Feed key: the hosts gave a personal API key** (email from the host, 13 Dec; "just for you, don't share it").
+  - The owner puts it in `twinchart\.env` as `TWELVE_DATA_API_KEY=…` (git- and gcloud-ignored). Never print, log or
+    commit it; never show `.env` or the email on screen in the video.
+  - At **L**: add it to Secret Manager as a NEW version of `twelvedata-key` through a no-print pipe from `.env`
+    (rollback = `gcloud secrets versions disable <n> --secret twelvedata-key`). Our own Basic key stays as the older
+    version (fallback).
+  - The login/password in that email are not needed for the build: don't use them.
+- prepared code allowed? · video format? · judging criteria?: fill in when the hosts answer.
+
+## Research folded in (12:50–13:05)
+The owner's 5 social-media research files → DECISIONS D15–D25, RESEARCH.md §"Owner's social-media research", PRD UX
+rules, contracts §3 rules 9–10 + §3b gesture math. Features unchanged: F1 Honest candles, F2 HTF ghost; F3 wick-true
+zoom-out = stretch (cut first).

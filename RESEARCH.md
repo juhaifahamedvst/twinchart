@@ -24,6 +24,30 @@ archived Reddit post the owner opened on 10 Dec.
 5. **Bigger-candle context** without leaving the timeframe (F2): demand shown by many community scripts [V].
 6. **Clean embedding + clean removal**: the judges test it; it is what app teams need.
 
+## Owner's social-media research (13 Dec, 5 files, ~150 pains; summary)
+
+Collected by the owner's research tool from Reddit, GitHub issues, Hacker News, Stack Overflow and X. Claude
+spot-checked: LWC #1521 is real [V] (fixed only in LWC 5.3.0); LWC #592 and KLineChart #883 were not found [U]. Reddit
+quotes are [AR-tool] (Reddit is blocked for Claude). Use them as "users report", never as proof of a cause.
+
+| # | Pain users report | Where | How TwinChart answers (decision) |
+|---|---|---|---|
+| 1 | Timeframe switch takes 10 s to a minute | r/TradingView 1xudwc8 [AR, the owner opened it 10 Dec] | Derived timeframes, 0 network calls (D6) |
+| 2 | Charts silently freeze; is the market flat or the feed broken? | r/Webull i9348x, r/Coinbase 1qvxbdj [AR-tool] | F1 badge "reconnecting · last tick N s ago" (D10) |
+| 3 | Phantom 10-minute gaps that aren't real; "the trader should see a clear warning" | r/TradingView 1u4l0xa [AR-tool] | F1 hatched gaps + provenance (D5, D10) |
+| 4 | Out-of-order/duplicate ticks crash or blank the chart | LWC docs: `update()` only touches the last bar [V]; SO tag answers [AR-tool] | Commutative merge, never throws (D3, D4) |
+| 5 | The view jumps when bars arrive while you scroll | LWC #1521 [V] | D15 |
+| 6 | Late prints paint "god candle" wicks | r/TradingView 18z6y94 [AR-tool] | Quarantine (D16) |
+| 7 | Smooth-zoom wobble wastes 1–2 s per action | r/TradingView 1yg4mvi (Dec 2026) [AR-tool] | No animation (D18) |
+| 8 | Zoom anchor unpredictable; pinch speed differs in/out | r/thinkorswim [AR-tool]; LWC #1300 [U] | D19 |
+| 9 | Autoscale includes an MA/spike; recovery is hidden | SO 76125330, r/Daytrading [AR-tool] | D20 |
+| 10 | Axis width changes shove the plot; resize shake | SO 76892626, LWC #1724 [AR-tool] | D21 |
+| 11 | Touch readout under the thumb | r/Coinbase 1ydtjca (Dec 2026) [AR-tool] | D22 |
+| 12 | Flutter chart packages can't do a TradingView-like chart; "interaction + data rules are the library" | r/FlutterDev 1ixf07w, 1c1n9ft [AR-tool] | Pure core incl. gesture math (D2, D23) |
+
+**What the research says to ignore** (distribution complaints, not engine problems): drawing caps, ads, delayed forex,
+Pine lock-in, broker lag. And volume-profile delta without real bid/ask volume (D25).
+
 ## Sources
 - TradingView: Lock chart position when switching intervals: https://www.tradingview.com/blog/en/lock-chart-position-switch-intervals-48558
 - TradingView support 43000740649: https://in.tradingview.com/support/solutions/43000740649

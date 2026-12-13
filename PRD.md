@@ -20,6 +20,16 @@ runs outside the browser.
 | AC5 | **Decision-making** | `DECISIONS.md`: every major choice with what we rejected and why, including what failed. `RESEARCH.md`: 7 tools benchmarked with links. |
 | AC6 | **Data hygiene** | No raw series on `window` or in the DOM (private fields); only the visible slice is drawn; the key is server-side only; the README has an honest "what can't be protected client-side" section. |
 
+## UX rules (from the research; each is a decision in DECISIONS.md D15–D23)
+1. The view never moves when a bar arrives, unless the user is at the live edge; prepending history keeps candles in place.
+2. No animations and no wheel inertia: everything snaps instantly.
+3. Wheel zoom is anchored at the cursor; pinch is symmetric; one finger always pans.
+4. Autoscale fits the candles only; big **Fit** and **Live** buttons.
+5. Axis width is stable (hysteresis); resizing doesn't shake the axes.
+6. On touch, the OHLC readout sits in the top legend, never under the finger.
+7. A timeframe switch keeps the same instant in view and keeps the forming bar.
+8. Late prints older than K buckets are quarantined (counted, not painted).
+
 ## Failure states (each has a visible UI state, never a frozen chart)
 1. Feed down at load → history still renders, badge "offline · retrying in N s".
 2. WS drops mid-session → badge "reconnecting · last tick N s ago" → replay from `lastSeq` or REST backfill.

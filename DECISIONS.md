@@ -20,5 +20,24 @@ that failed**. Labels: [V] verified (link/measurement) · [A] assumption, still 
 | D13 | Left out on purpose | — | Drawing tools · an indicator library · navigator minimap · log scale · panes · framework wrappers | Drawing tools are TradingView's moat and a huge scope. Twelve Data already sells indicators via its API (we expose an overlay hook). A minimap costs mobile height (pinch + "jump to live" cover it). Log scale and panes aren't needed intraday | "We want deliberate product choices" (the task) |
 | D14 | Time zones | Bucketing in UTC; axis labels in the user's zone via `Intl.DateTimeFormat` (DST-safe per timestamp) | Shift timestamps by a fixed offset | Fixed offsets break across DST. Note: 1h buckets in UTC vs local differ for :30/:45 zones (e.g. India); documented, not hidden | LWC leaves time zones to the user and warns about DST [V LWC docs "Working with time zones"] |
 
+## Added after the owner's social-media research (13 Dec, 12:50; 5 files, ~150 pains)
+
+Labels: [V] Claude opened/verified · [AR-tool] from the owner's research tool (Reddit is blocked for Claude, so not
+re-opened) · [U] link not found when Claude checked.
+
+| # | Decision | Chose | Rejected | Why | Evidence |
+|---|---|---|---|---|---|
+| D15 | New bars vs the user's view | The view **never moves** when a bar arrives unless the user is pinned to the live edge; prepending older bars keeps the same candles on screen (anchor by time) | Shift the range on every new bar | Users lose their place mid-drag | LWC #1521 "Adding points or bars while scrolling leads to timescale jumps", fixed only in 5.3.0 [V]; SO 75132897 prepend hitch [AR-tool] |
+| D16 | Very late ticks | Older than K buckets → **quarantined**: counted and shown in the F1 counters, not painted | Apply every late tick | Late prints paint fake "god candle" wicks and false signals | r/TradingView 18z6y94 "8AM huge candle wicks due to late prints" [AR-tool] |
+| D17 | Forming bar on a timeframe switch | Derived timeframes already contain the forming bar's ticks, so a 1m → 5m switch shows the move so far | Re-fetch the higher timeframe | The re-fetched bar can disagree with the live one | r/trading212 "for the love of god…" [AR-tool] |
+| D18 | Motion | **No animations, no wheel inertia**: zoom and autoscale snap instantly | Smooth zoom / eased autoscale | Traders zoom many times a minute; animation makes them wait and track motion | r/TradingView 1yg4mvi "toggle to turn off the smooth zoom" (Dec 2026) [AR-tool]; X posts [AR-tool] |
+| D19 | Zoom anchor + pinch | Wheel zoom anchored at the cursor; pinch factor = finger distance ratio (symmetric in/out); one finger always pans | Zoom from the right edge; different speeds for in and out | "zoom, drag, zoom, drag" loops; asymmetric pinch | r/thinkorswim zoom threads [AR-tool]; LWC #1300 [U] |
+| D20 | Autoscale | Fits the **candles only** (the HTF ghost and overlays never flatten the candles) + one-tap **Fit** and **Live** buttons (big, thumb-friendly) | Include every series; a hidden reset gesture | An MA or spike flattens candles; users get "stuck" after a bad axis drag | SO 76125330 [AR-tool]; r/Daytrading UI thread [AR-tool]; TradingView mobile auto-fit thread [AR-tool] |
+| D21 | Axis width | Stable, with hysteresis (grows at once, shrinks only after a clear margin) | Width = the current widest label | A new digit (99.9 → 100.00) shoves the whole plot; resize jitter | SO 76892626, LWC #1724 [AR-tool] |
+| D22 | Touch readout | On touch, the OHLC readout sits in the top legend, **never under the finger** | A tooltip at the touch point | The finger hides the candle being inspected | r/Coinbase scrubber complaint (Dec 2026) [AR-tool] |
+| D23 | Where gesture math lives | `panBy`, `zoomAt`, `pinch` are **pure core functions**; the web layer only turns events into calls | Gesture math inside DOM handlers | A Flutter GestureDetector can call the same functions; the interaction rules ARE the library | r/FlutterDev "charts that don't suck" [AR-tool] |
+| D24 | Zoomed-out candles (F3, stretch) | If time allows: below ~1.5 px per bar, draw a per-pixel-column min-low/max-high envelope, so wicks never disappear | LTTB/stride downsampling; a hard zoom-out cap | Downsampling deletes the peak a trader needs; caps hide history | uPlot author on HN 21207132 [AR-tool]; r/TradingView zoom-out cap (Nov 2026) [AR-tool] |
+| D25 | Considered and rejected | — | **Gesture measure** (TradingView already has Shift+drag measure, and on touch it fights pan) · **Volume profile/delta** (the Twelve Data crypto WS has no bid/ask volume, so it would look precise and be fake) · **WebGL + LTTB** (idle CPU, a ~16-context cap per page, drops peaks [AR-tool]) · **Accessibility as a headline** (a deliberate omission; keyboard ←/→ only if it is free) | Focus: build fewer things reliably | The task: "Build them reliably, not broadly" |
+
 ## Tried and changed (fill in during the build)
 - …
