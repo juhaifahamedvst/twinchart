@@ -129,6 +129,53 @@ test('after a pan, a zoom or Live on the other timeframe, the new place counts, 
   assert.ok(Math.abs(xOf(c, hour) - 700) <= 8, 'the hour under the crosshair stays under it');
 });
 
+/** Ways a container disappears: `display:none` at once, or a panel that closes with an animation. */
+const HIDES = [[[0, 0]], [[400, 500], [100, 500], [12, 500], [0, 0]], [[1000, 200], [1000, 0]]] as const;
+
+test('a hidden chart keeps its place: new minutes while hidden do not move the view (failure state 7, D15, D82)', () => {
+  for (const steps of HIDES) {
+    const m = sized();
+    m.frame(T0);
+    m.panBy(4000);
+    const before = m.getState().visible!;
+    const x = xOf(m, before.to);
+    for (const [w, h] of steps) m.setSize(w, h);
+    for (let i = 0; i < 10; i++) m.pushTick({ time: T0 + (2000 + i) * M, price: 100, seq: i + 1 });
+    m.prependHistory(history(300, T0 - 300 * M, 2));
+    m.setSize(1000, 500);
+    assert.deepEqual(m.getState().visible, before, `hidden via ${JSON.stringify(steps)}`);
+    assert.ok(Math.abs(xOf(m, before.to) - x) < 1e-6, 'the same pixels');
+  }
+});
+
+test('a timeframe switch while hidden lands where a visible one does (rule 8, D82)', () => {
+  const run = (steps: readonly (readonly [number, number])[]) => {
+    const m = sized();
+    m.frame(T0);
+    m.panBy(4000);
+    for (const [w, h] of steps) m.setSize(w, h);
+    m.setTimeframe(3600);
+    m.setSize(1000, 500);
+    return m.getState().visible;
+  };
+  const shown = run([]);
+  assert.ok(shown!.bars > 20, `${shown!.bars} hours in view`);
+  for (const steps of HIDES) assert.deepEqual(run(steps), shown, `hidden via ${JSON.stringify(steps)}`);
+});
+
+test('a chart created hidden shows the live edge once it gets a size (D82)', () => {
+  for (const [w, h] of [[0, 0], [12, 500]] as const) {
+    const m = new ChartModel();
+    m.setSize(w, h);
+    m.setHistory(history(2000));
+    m.setSize(1000, 500);
+    assert.deepEqual(m.getState().visible, sized().getState().visible);
+    assert.equal(m.getState().atLiveEdge, true);
+    m.setSize(600, 300); // a normal resize still works
+    assert.equal(m.frame(T0).width, 600);
+  }
+});
+
 test('0×0 size and empty data: no NaN anywhere (failure state 7, D34)', () => {
   const m = new ChartModel();
   for (const [w, h] of [

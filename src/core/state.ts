@@ -156,6 +156,9 @@ export class ChartModel {
   // ---- size + gestures (pure math in timescale.ts) ----
 
   setSize(w: number, h: number): void {
+    // Hidden (0×0), or squeezed to less than the price axis while a panel closes: nothing can be drawn, and a 0-wide
+    // plot has no anchor, so the view would drift. Keep the last real size until there is room again (D15, D82).
+    if (this.plotW > 0 && this.#h > 0 && !(w > this.#axisW && h > 0)) return;
     this.#w = Number.isFinite(w) && w > 0 ? w : 0;
     this.#h = Number.isFinite(h) && h > 0 ? h : 0;
     this.#moveView(ts.clampViewport(this.#vp, this.series.length, this.plotW));
