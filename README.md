@@ -2,7 +2,19 @@
 
 **One portable chart core, many renderers.** A lean, dependency-free live candlestick chart for the Twelve Data
 hackathon (13 Dec 2026): a pure-TypeScript core (data, merge rules, time/price math) that runs in Node and the
-browser, a Canvas 2D renderer, and a thin web layer. 0 runtime dependencies.
+browser, a Canvas 2D renderer, and a thin web layer.
+
+**[▶ Open the live demo](https://twinchart-817307216482.me-central1.run.app)** · 0 runtime dependencies · 12.9 KB
+minified + gzip · 132 tests (116 TypeScript, 16 Python) · every number is [measured](#measured)
+
+![TwinChart with live BTC/USD candles, the 1-hour ghost candle behind them, the OHLC legend and the live badge](docs/images/demo.png)
+
+| A missing minute is shown, never hidden | The same chart on a phone |
+|---|---|
+| <img src="docs/images/gap.png" alt="A striped band marks a minute without data; the pill counts a duplicate and a quarantined tick" width="620"> | <img src="docs/images/phone.png" alt="The demo on a 390 px wide phone screen" width="230"> |
+
+Both are screenshots of the live demo on 13 Dec 2026. On the left, the Chaos panel removed one minute and sent a duplicate
+and a too-late tick.
 
 - **Live demo:** https://twinchart-817307216482.me-central1.run.app (live BTC/USD, ETH/USD, SOL/USD, EUR/USD, AAPL)
 - **Examples:** https://twinchart-817307216482.me-central1.run.app/examples/ (script tag, ES module, iframe; TS in
@@ -136,14 +148,18 @@ theirs, and Ctrl/Cmd/Alt shortcuts stay the browser's.
 
 ## Architecture
 
-```
- your data ──▶ src/core (pure TS, no DOM, runs in node --test)
- or src/feed     BarStore (merge rules) ─▶ TimeframeCache ─▶ ChartModel ─▶ frame() ─▶ RenderModel (plain data)
-                                                                                         │
- src/platform/web.ts: pointer, wheel, keys, ResizeObserver, RAF, timers ── one Disposer   src/render/canvas.ts
- (events become calls like panBy / zoomAt on the model)                              (Canvas 2D, 2 layers)
-
- server/ (FastAPI): one upstream Twelve Data WebSocket ─▶ seq + epoch + replay ring ─▶ browsers; REST history cache
+```mermaid
+flowchart LR
+  TD["Twelve Data<br/>REST + WebSocket"] --> SV["server/ (FastAPI)<br/>API key, seq + epoch,<br/>replay ring, history cache"]
+  SV --> FE["src/feed (optional)<br/>reconnect, replay,<br/>backfill, paging"]
+  FE --> BS
+  OWN["your own data"] --> BS
+  subgraph CORE["src/core: pure TypeScript, no DOM, runs in node --test"]
+    BS["BarStore<br/>merge rules"] --> TC["TimeframeCache<br/>5m, 15m, 1h"] --> CM["ChartModel<br/>view, scales, crosshair"] --> RM["RenderModel<br/>plain data"]
+  end
+  WEB["src/platform<br/>mouse, touch, keys, resize"] -->|"panBy, zoomAt"| CM
+  RM --> CV["src/render<br/>Canvas 2D, 2 layers"]
+  RM -.-> FL["Flutter painter<br/>(not built: PORTING.md)"]
 ```
 
 The `RenderModel` is the seam: a Flutter `CustomPainter` can draw the same plain data. See [`PORTING.md`](PORTING.md).
