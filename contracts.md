@@ -18,7 +18,7 @@ export interface ChartOptions {
 }
 
 export interface Chart {
-  setHistory(bars: BarInput[]): void;     // replaces all data (sorted or not; deduped by time)
+  setHistory(bars: BarInput[]): void;     // replaces all data (sorted or not; deduped by time); resets the seq space + counters (epoch resync, D38)
   prependHistory(bars: BarInput[]): void; // O(N) batch merge of OLDER bars (scroll-left paging); view stays anchored by time (D15, D31)
   pushTick(tick: TickInput): TickResult;  // live update, merged commutatively (§3)
   pushBar(bar: BarInput): void;           // idempotent upsert by time (REST backfill, closed bars)
@@ -35,7 +35,7 @@ export interface Chart {
 export type Timeframe = 60 | 300 | 900 | 3600;
 export interface BarInput  { time: number; open: number; high: number; low: number; close: number; volume?: number }
 export interface TickInput { time: number; price: number; volume?: number; seq?: number }
-export type TickResult = 'applied' | 'duplicate' | 'late-fixed' | 'late-dropped' | 'new-bar';
+export type TickResult = 'applied' | 'duplicate' | 'late-fixed' | 'late-dropped' | 'new-bar' | 'invalid'; // 'invalid': D36
 export interface FeedStatus { state: 'live' | 'connecting' | 'reconnecting' | 'offline'; lastTickAt?: number; retryInS?: number }
 export interface ChartEvents {
   crosshair: (p: { time: number; bar?: BarView } | null) => void;
@@ -63,7 +63,9 @@ export interface ChartEvents {
 - **Derived timeframes:** `aggregate(store, tf)` → the same column layout. It is cached per tf and updated incrementally
   (a tick touches only the last derived bar). Bucket = `Math.floor(time / tf) * tf` (UTC).
 - **ChartState:** `{ tf, barSpacing, rightOffset, visibleFrom, visibleTo, crosshair, priceRange, feed, counters:
-  {duplicates, lateFixed, lateDropped} }` + dirty flags `DATA | VIEW | OVERLAY`.
+  {duplicates, lateFixed, lateDropped, invalid} }` + dirty flags `DATA | VIEW | OVERLAY`.
+- **Change log** (D39): the store keeps a `revision` and the min changed time per revision; a derived series
+  re-aggregates from the earliest changed bucket. Structural changes (setHistory, prepend, maxBars drop) = full rebuild.
 - **RenderModel** (`frame.ts` output, plain data, the Flutter seam): `{ width, height, candles: {x, wTop, wBottom, oY,
   cY, w, up, provenance}[], gaps: {x}[], ghost: {x1, x2, oY, hY, lY, cY, up}[], grid: {y, label}[], timeLabels: {x,
   label}[], lastPrice: {y, label} | null, crosshair: {...} | null, badge: {...} | null }`.
@@ -73,18 +75,19 @@ export interface ChartEvents {
 1. **Bucket:** a tick goes to bar `floor(t/60)*60`.
 2. **Commutative OHLC:** `high = max`, `low = min`; `open` = the price of the tick with the **lowest** `seq` in the
    bucket; `close` = the price with the **highest** `seq`. So the same set of ticks gives the same bar in any arrival
-   order.
+   order, as long as they land inside the late window (rule 4; scope in D37).
 3. **Duplicates:** `seenSeq.has(seq)` → `'duplicate'`, no change, `counters.duplicates++`; otherwise record the
    `seq` (evicting the oldest past 4,096) and merge. (OHLC alone would survive a middle duplicate, because max/min is
    idempotent, but the counter and volume would not.) Without `seq`, a tick can't be told apart from a
-   real repeated trade, so it is applied. That's why the feed adapter always sends `seq`, and REST data goes through
-   `pushBar` (idempotent by time).
+   real repeated trade, so it is applied, in arrival order (it gets seq = highest seen + 1, never stored; D38). That's
+   why the feed adapter always sends `seq`, and REST data goes through `pushBar` (idempotent by time).
 4. **Late ticks:** a tick for an older bucket within `lateWindowBuckets` of the newest bar → it merges into that bar,
    flagged `late-fixed`. Older than that → `'late-dropped'` = **quarantined**: counted and shown in the F1 counters,
    never painted (late prints make fake "god candle" wicks, D16). The REST backfill corrects history.
 5. **History vs live:** history bars have `openSeq = closeSeq = -Infinity`. Closed minutes from history are
    authoritative: `pushBar` replaces them. For the open minute, live ticks merge into the history bar (the live close
-   wins because any real `seq` > `-Infinity`).
+   wins because any real `seq` > `-Infinity`). A `pushBar` for the newest minute that already has live ticks merges
+   too (history open, max/min, the live close stays) instead of replacing it.
 6. **Volume:** stored as `NaN` when unknown (the Twelve Data crypto WS gives no per-tick volume). A tick with a real
    `volume`: if the bar's volume is `NaN`, set it; otherwise add. Derived timeframes sum the non-NaN values (all NaN →
    NaN). `BarView.volume` = `null` for NaN; the legend shows "n/a", never 0 (D32).
@@ -99,6 +102,8 @@ export interface ChartEvents {
     **Empty/flat guard (D34):** 0 visible bars → `priceRange = null`, an empty-state message, no math (no NaN).
     `max === min` (one bar, or a closed market with identical prices) → pad ±0.5% of the price (`pad = |p| * 0.005`),
     or use [-1, 1] if the price is 0. Every Y coordinate and axis label must be finite.
+11. **Invalid input (D36):** a non-finite tick time, price or `seq` → `'invalid'` (counted, no change); a bar without
+    finite OHLC is skipped and counted; `high/low` are normalised to enclose open/close.
 
 ## 3b. Gesture math (pure core functions, D23)
 

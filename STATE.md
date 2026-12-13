@@ -1,28 +1,29 @@
 # STATE (update at every checkpoint, then commit, then /clear)
 
-- **Now:** 12:45 · step **K** (Kill risk) · prod URL: none yet
+- **Now:** 13:55 · step **K done** (22 min late vs 13:30) → next: step 3 (scales, state, frame, canvas, createChart) ·
+  prod URL: none yet
 - **Decoded by:** the coach window (Hackathon-Prep), 12:15–12:45. `/hackday` was NOT used (its template assumes
   Lightweight Charts + MCP, which the task bans/doesn't ask for).
-- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D14) · RESEARCH.md · STATE.md
+- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D41) · RESEARCH.md · STATE.md · code in `src/`, `test/`
 
 - **13:30:** outside review applied (D30–D33): `seenSeq` ring, `prependHistory` + `setOptions`, volume NaN/null,
   client-side-only chaos, canvas zeroing + pointer capture. **Start K now.**
 
+## Done at K (13:52) [V]
+- **Scaffold:** `package.json` (0 runtime deps; devDeps esbuild 0.28.2, typescript 7.0.2, @types/node), scripts
+  `test` · `typecheck` (3 configs) · `build` (ESM + IIFE + d.ts) · `dev` (esbuild serve on 127.0.0.1:8077, smoke-tested
+  200). `tsconfig.core.json` = no DOM lib in the core (D40). Source imports use `.ts` extensions (Node needs them).
+- **Core:** `src/core/types.ts`, `src/core/bars.ts` (BarStore: merge rules 1–6 + 11, seenSeq ring, pushBar,
+  setHistory, prependHistory, maxBars, findGaps, change log), `src/core/timeframe.ts` (aggregate, DerivedSeries,
+  TimeframeCache). `src/index.ts` exports only types + `version` until createChart exists.
+- **Tests:** 30 pass in 2.3 s (`npm test`); typecheck 0 errors; build OK. Mutation check: 3 planted bugs each caught.
+- **Decisions:** D36–D41 + "Tried and changed". contracts.md: `'invalid'`, `invalid` counter, rule 11, change log.
+
 ## Next (in order)
-1. **Scaffold** (≤ 15 min): `package.json` (scripts: `build` = esbuild ESM + IIFE + `tsc --emitDeclarationOnly`,
-   `test` = `node --test`, `dev`), `tsconfig.json` (strict, ES2022, DOM lib only for `src/render` + `src/platform`), the
-   folders `src/core`, `src/render`, `src/platform`, `src/feed`, `test`, `demo`, `examples`, `server`. Confirm that
-   `node --test` runs `.ts` on Node v26.13.0 (record it in D9).
-2. **K core** (to 13:30): `src/core/bars.ts` + `src/core/timeframe.ts` + tests:
-   - a property test: random ticks, shuffled + duplicated 50× → identical bars;
-   - duplicate `seq` → no-op; late within K → `late-fixed`; older → `late-dropped` + counter;
-   - history/live overlap on the open minute; a gap is detected between bars;
-   - derived 5m/15m/1h equal a direct aggregation; an incremental update of the last derived bar;
-   - a no-DOM test: grep `src/core` for `window|document|HTMLElement|requestAnimationFrame|setTimeout` = 0.
-3. 13:30–14:20: `timescale.ts`, `pricescale.ts`, `state.ts`, `frame.ts` (+ tests) → `render/canvas.ts` + `index.ts`
+3. 13:55–14:35 (squeezed by 15 min): `timescale.ts`, `pricescale.ts`, `state.ts`, `frame.ts` (+ tests) → `render/canvas.ts` + `index.ts`
    `createChart` on a synthetic in-page feed → `demo/index.html` on localhost:8077.
    - pricescale tests (D34): 0 bars, 1 flat bar (O=H=L=C=200.0), 50 identical flat bars → every Y finite, labels valid.
-4. **L** 14:20–15:00: `server/app.py` (contracts §4, `FEED=synthetic` default) + Dockerfile (node build stage →
+4. **L** 14:35–15:00: `server/app.py` (contracts §4, `FEED=synthetic` default) + Dockerfile (node build stage →
    python) → LIST → deploy → live BTC/USD at the public URL.
    - **Upload the host Pro key first (D35): no print, no trailing newline**, from `twinchart\` in PowerShell:
      ```powershell

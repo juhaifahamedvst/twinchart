@@ -1,0 +1,33 @@
+{
+  "name": "twinchart",
+  "version": "0.1.0",
+  "description": "One portable chart core, many renderers. A lean, dependency-free live candlestick chart.",
+  "private": true,
+  "type": "module",
+  "main": "./dist/twinchart.esm.js",
+  "module": "./dist/twinchart.esm.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/twinchart.esm.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=23.6"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc -p tsconfig.core.json && tsc -p tsconfig.test.json && tsc -p tsconfig.json --noEmit",
+    "build": "esbuild src/index.ts --bundle --format=esm --target=es2022 --outfile=dist/twinchart.esm.js && esbuild src/index.ts --bundle --format=iife --global-name=TwinChart --target=es2022 --outfile=dist/twinchart.iife.js && tsc -p tsconfig.json",
+    "dev": "esbuild src/index.ts --bundle --format=iife --global-name=TwinChart --target=es2022 --outfile=dist/twinchart.iife.js --watch --servedir=. --serve=127.0.0.1:8077"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}
