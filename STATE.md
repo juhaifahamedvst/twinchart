@@ -67,8 +67,30 @@
 - **Still unexplained (minor):** one extra `late-fixed 1` in the first local chaos run (4 chaos actions overlapping;
   not reproduced since).
 
+## Done at T (15:10) [V]
+- **F1:** pure `badgeFor()` in `frame.ts` (live / `live · last tick N s ago` / `connected · no trades for N min (market
+  may be closed)` after 60 s / `connecting…` / `reconnecting · last tick N s ago · retry in N s` / `offline · retrying
+  in N s`); no badge until the first `setFeedStatus`; last tick = newest of `lastTickAt` and the chart's own arrival
+  time (glue passes `Date.now()`); `setHistory` forgets it (symbol switch). Counters pill (`dup 1 · quarantined 1`).
+  Dashed box on the forming candle, amber dot under late-fixed candles, provenance words in the legend. 1 s overlay
+  clock (`WebHost.startClock`) only after a feed status, in the Disposer.
+- **F2:** ghost bars from the `TimeframeCache` (only when above the current tf), span = their own candles on the index
+  axis, forming bucket reaches to its end (dashed), ghost legend row (`1h O H L C · forming|closed`), never in the
+  autoscale. Demo button cycles Ghost 1h → 15m → off.
+- **Tests:** 78 node (15 new: `test/honest.test.ts`, `test/ghost.test.ts`) + 15 pytest; typecheck 0; build OK
+  (IIFE 64.8 KB). D60–D64 + one "Tried and changed" line. contracts.md + README updated.
+- **Local (synthetic, Chrome):** Duplicate + Too late → pill `dup 1 · quarantined 1`; server stopped → `reconnecting ·
+  last tick 9 s ago · retry in 4 s`; restarted → resync → `live`; Late → `late-fixed` + amber dot + pill; 5m shows 1h
+  ghosts (switch 1.6 ms), 1h shows none; 100× create/destroy → all 0; a chart with a feed status → `timers: 1` →
+  destroy → all 0.
+- **Prod:** revisions `twinchart-00005-9lt` then `twinchart-00006-w7k` (15:08, the symbol-switch fix). `/health`
+  live, 5 symbols subscribed. Chrome: BTC/USD ghosts + `● live` + ghost legend; AAPL (Sunday) → `live · waiting for
+  the first tick`.
+- Commits `dbb516a`, `1105e5f`.
+
 ## Next (in order)
-6. **T** (→ 17:30): F1 badge/open marker/counters UI (`setFeedStatus` already fed by the adapter), F2 ghost.
+6. **Z (→ 18:15):** README pass (iframe/ESM/TS examples, "what can't be protected"), PORTING.md (AC3), keyboard if
+   time; freeze.
 7. **Video hygiene (19:12):** never show `.env` or the host email; close the Gmail/Slack/Secret Manager tabs; `cls` (or
    a fresh terminal) before recording.
 
