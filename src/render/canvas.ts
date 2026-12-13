@@ -3,6 +3,7 @@
 
 import type { RenderModel } from '../core/frame.ts';
 import type { Theme } from '../core/types.ts';
+import { wrapText } from './text.ts';
 
 /** Center a 1-device-pixel line on the pixel grid. */
 function crisp(v: number, dpr: number): number {
@@ -195,12 +196,17 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, m: RenderModel, t: Th
     ctx.fillText(c.timeLabel, tx + 6, m.plotH + 10);
   }
 
-  // Top-left: the OHLC legend (never under a finger, D22), then the F2 ghost legend.
+  // Top-left: the OHLC legend (never under a finger, D22), then the F2 ghost legend. On a narrow chart (a phone) a text
+  // wraps to more rows, so no value is cut off (D72).
+  const wrap = (text: string, dot: string | null): string[] =>
+    wrapText(text, m.plotW - 8 - pillWidth(ctx, '', dot), (s) => ctx.measureText(s).width);
   const leftEnds: number[] = [];
   for (const l of [m.legend, m.ghostLegend]) {
     if (!l) continue;
-    const y = PILL_TOP + leftEnds.length * PILL_STEP;
-    leftEnds.push(4 + pill(ctx, l.text, 4, y, l.up ? t.up : t.down, null));
+    for (const line of wrap(l.text, null)) {
+      const y = PILL_TOP + leftEnds.length * PILL_STEP;
+      leftEnds.push(4 + pill(ctx, line, 4, y, l.up ? t.up : t.down, null));
+    }
   }
 
   // Top-right: the F1 badge, then the counters. A pill moves down a row rather than cover a legend.
@@ -212,10 +218,14 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, m: RenderModel, t: Th
   if (m.counters) right.push({ text: m.counters, color: t.warn, dot: null });
   let row = 0;
   for (const r of right) {
-    const w = pillWidth(ctx, r.text, r.dot);
-    while (row < leftEnds.length && m.plotW - 4 - w < leftEnds[row]! + 8) row++;
-    pill(ctx, r.text, m.plotW - 4 - w, PILL_TOP + row * PILL_STEP, r.color, r.dot);
-    row++;
+    let dot = r.dot; // on the first line only
+    for (const line of wrap(r.text, dot)) {
+      const w = pillWidth(ctx, line, dot);
+      while (row < leftEnds.length && m.plotW - 4 - w < leftEnds[row]! + 8) row++;
+      pill(ctx, line, m.plotW - 4 - w, PILL_TOP + row * PILL_STEP, r.color, dot);
+      row++;
+      dot = null;
+    }
   }
 }
 
