@@ -25,7 +25,7 @@ export interface Chart {
   setTimeframe(tf: Timeframe): void;      // instant, derived from base bars; keeps the time window in view
   setOptions(patch: Partial<ChartOptions>): void; // live toggles: htfGhost, theme, timeZone, lateWindowBuckets (D31)
   setFeedStatus(s: FeedStatus): void;     // F1 badge: the adapter tells the chart the connection state (no badge until the first call, D60)
-  resize(width?: number, height?: number): void; // explicit size, or re-measure the container
+  resize(width?: number, height?: number): void; // explicit size (in any container), or re-measure its content box (D77)
   on<E extends keyof ChartEvents>(e: E, cb: ChartEvents[E]): () => void; // returns unsubscribe
   getState(): ChartSnapshot;              // headless JSON: visible range, visible OHLC summary, gaps, health
   debugStats(): { listeners: number; timers: number; rafs: number; observers: number; bars: number };
@@ -109,7 +109,8 @@ export interface ChartEvents {
 7. **Viewport on new data:** if the user is at the live edge, the view follows; if they scrolled back, the view stays
    put ("jump to live" button appears).
 8. **Timeframe switch:** keep the time at the view's right edge (or the crosshair time if it is shown) and map it to
-   the new index space. 0 network calls. The forming higher-timeframe bar already holds its ticks (D17).
+   the new index space. 0 network calls. The forming higher-timeframe bar already holds its ticks (D17). Switching
+   back (1m → 1h → 1m) returns to the same minute, unless the user panned, zoomed or pressed Fit/Live in between (D76).
 9. **Prepend:** merging bars older than the first stored bar keeps the same candles on screen (the view is anchored by
    time, not by index) (D15).
 10. **Autoscale:** the price range = the min low / max high of the **visible candles only** (+ padding). The HTF ghost

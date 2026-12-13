@@ -121,7 +121,8 @@ theirs, and Ctrl/Cmd/Alt shortcuts stay the browser's.
 | NaN / Infinity / junk input | `'invalid'`, counted, nothing changes | `bars.test.ts` D36 |
 | 0 bars, a flat price, a 0×0 container | No NaN anywhere | `state.test.ts`, `pricescale.test.ts`, `frame.test.ts` |
 | 5m / 15m / 1h | Exactly the aggregation of the 1-min bars; incremental == from scratch | `test/timeframe.test.ts` |
-| Timeframe switch, new bars while scrolled back, older pages | The view keeps its place | `state.test.ts` rules 7–9 |
+| Timeframe switch, new bars while scrolled back, older pages | The view keeps its place; 1m → 1h → 1m returns to the same minute (D76) | `state.test.ts` rules 7–9 |
+| A container with padding, only a `min-height`, or no size + `resize(w, h)` | The whole chart shows, axes included (D77) | `test/web.test.ts` |
 | `src/core` touches the DOM or a clock | The test fails | `test/purity.test.ts` |
 | Keys: Ctrl+F, Ctrl+−, Alt+← | Left to the browser | `test/keys.test.ts` |
 
@@ -148,7 +149,7 @@ Every number here was measured; how is in the last column.
 | Runtime dependencies | 0 | `npm ls --omit=dev` is empty |
 | Chart bundle (IIFE) | 66.6 KB raw · 17.6 KB gzip · 12.3 KB minified + gzip | `wc -c`, `gzip -9`, `esbuild --minify` (13 Dec 16:25) |
 | Feed adapter (IIFE) | 15.3 KB raw · 4.4 KB gzip · 2.9 KB minified + gzip | same |
-| Tests | 94 node + 16 pytest, all pass | `npm test`, `uv run --directory server pytest -q` |
+| Tests | 99 node + 16 pytest, all pass | `npm test`, `uv run --directory server pytest -q` |
 | First load on prod | 5,000 one-minute bars in 1,617 ms cold (server cache empty, so it includes the Twelve Data REST call) · 214 ms warm (server cache) | the feed's `history` event (fetch + parse + `setHistory`), Chrome, 13 Dec 15:25 (ETH/USD cold, BTC/USD warm) |
 | Timeframe switch, 20,000–25,000 bars | 1m→5m 3.2 ms · →1h 1.3 ms · →1m 1.6 ms · →15m 2.0 ms · →1m 0.8 ms | the `timeframe` event: `performance.now()` around the switch + a synchronous paint; prod, Chrome, 13 Dec 15:26, older pages loaded by panning left with the keyboard |
 | Create/destroy | 100× → every `debugStats()` count 0 | the demo's "100× create/destroy" button |
