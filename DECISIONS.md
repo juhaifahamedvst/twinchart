@@ -39,5 +39,19 @@ re-opened) · [U] link not found when Claude checked.
 | D24 | Zoomed-out candles (F3, stretch) | If time allows: below ~1.5 px per bar, draw a per-pixel-column min-low/max-high envelope, so wicks never disappear | LTTB/stride downsampling; a hard zoom-out cap | Downsampling deletes the peak a trader needs; caps hide history | uPlot author on HN 21207132 [AR-tool]; r/TradingView zoom-out cap (Nov 2026) [AR-tool] |
 | D25 | Considered and rejected | — | **Gesture measure** (TradingView already has Shift+drag measure, and on touch it fights pan) · **Volume profile/delta** (the Twelve Data crypto WS has no bid/ask volume, so it would look precise and be fake) · **WebGL + LTTB** (idle CPU, a ~16-context cap per page, drops peaks [AR-tool]) · **Accessibility as a headline** (a deliberate omission; keyboard ←/→ only if it is free) | Focus: build fewer things reliably | The task: "Build them reliably, not broadly" |
 
+## Added after checking the host key's plan (13 Dec, 13:13)
+
+Facts [V]: `GET /api_usage` (1 credit) → `plan_category: "pro"`, `plan_limit: 610` credits/min. Pricing page
+(twelvedata.com/pricing.md): Pro = 610 credits/min, "No daily API limits", 500 WS credits ("1 WS credit per successfully
+subscribed symbol"), WS connection count not stated [U], individual plans "licensed for personal or internal use".
+WS probe (0 credits): BTC/USD, ETH/USD, SOL/USD, EUR/USD, AAPL, XAU/USD all subscribe.
+
+| # | Decision | Chose | Rejected | Why | Evidence |
+|---|---|---|---|---|---|
+| D26 | Which key where | **Prod = the host Pro key** (Secret Manager). **Local real-feed tests = our own Basic key** (`labs/.env`). Local default = `FEED=synthetic`. One upstream WS per server | One key everywhere | Different accounts can't knock each other's WebSocket off; the Pro connection count is unknown | `/api_usage` + pricing page [V] |
+| D27 | Symbols | Upstream subscribes **BTC/USD, ETH/USD, SOL/USD, EUR/USD, AAPL** (5 of 500 WS credits); a symbol switcher in the demo | BTC/USD only | The task says "~1 event per second **per symbol**". Crypto is live on Sunday; EUR/USD + AAPL keep the URL alive for judges on weekdays. F1 says "connected · no trades for N min (market may be closed)", which is different from "reconnecting" | WS probe [V] |
+| D28 | History budget | 5,000 × 1-min bars per symbol at load (~3.5 days); **scroll-left loads older pages** (`end_date`), prepended with the candles kept in place (D15); per-page server cache; a guard far below 610/min | Fetching each timeframe from the API; no cache | 610/min removes the credit squeeze, but a week of judges' traffic must never burn it. Timeframes stay derived from 1-min (D6) | `/api_usage` [V] |
+| D29 | Licence honesty | README "Data & licensing": the demo uses the host-provided key for this hackathon; individual plans are personal/internal use, so a public app for end users needs a business plan; the key never leaves the server | Silence | Data hygiene includes being honest about what the data licence allows | Pricing page [V] |
+
 ## Tried and changed (fill in during the build)
 - …

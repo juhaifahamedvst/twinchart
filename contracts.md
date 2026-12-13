@@ -97,10 +97,13 @@ touch, the OHLC readout goes to the top legend, never under the finger (D22).
 
 ## 4. Server (`server/app.py`, FastAPI): the key stays here
 
-- `GET /health` → `{ status: 'live'|'connecting'|'lost', epoch, lastSeq, lastTickAge, clients }`
-- `GET /api/history?symbol=BTC/USD&interval=1min&outputsize=5000` → `{ bars: BarInput[] }`, time ascending. It calls
-  Twelve Data `time_series` with the header `Authorization: apikey <key>`, caches each (symbol, interval, size) for
-  60 s, and returns 429 + `retryInS` if its own credit guard trips (≤ 6 calls/min).
+- `GET /health` → `{ status: 'live'|'connecting'|'lost', epoch, symbols: { [symbol]: { lastSeq, lastTickAge } },
+  clients }`
+- `GET /api/symbols` → `["BTC/USD","ETH/USD","SOL/USD","EUR/USD","AAPL"]` (env `SYMBOLS`; prod Pro key, D27).
+- `GET /api/history?symbol=BTC/USD&interval=1min&outputsize=5000[&end_date=<UTC ISO>]` → `{ bars: BarInput[] }`, time
+  ascending. `end_date` pages backwards for scroll-left (D28). It calls Twelve Data `time_series` with the header
+  `Authorization: apikey <key>`. Cache: the latest page 60 s; closed older pages 1 h. Own guard: ≤ 60 upstream calls
+  per minute (far below the Pro limit of 610), otherwise 429 + `retryInS`.
 - `WS /ws` (browser ↔ server):
   - client → server: `{ "type": "hello", "symbol": "BTC/USD", "lastSeq": 123 | null, "epoch": "…" | null }`
   - server → client: `{ "type": "welcome", "epoch": "…", "replayed": n }` then for each tick
@@ -108,9 +111,12 @@ touch, the OHLC readout goes to the top legend, never under the finger (D22).
   - if `epoch` differs or `lastSeq` is older than the ring buffer: `{ "type": "resync" }` → the client re-fetches
     history and merges (idempotent).
   - `{ "type": "status", "upstream": "live"|"reconnecting" }` when the upstream changes.
-- Upstream: one Twelve Data WS (`wss://ws.twelvedata.com/v1/quotes/price`), subscribe, wait for `subscribe-status`
-  with our symbol in `success`, heartbeat every 10 s, reconnect with backoff + jitter. Each `price` event gets
-  `seq += 1`. Ring buffer: the last 2,000 ticks. `epoch` = the server start id.
+- Upstream: one Twelve Data WS (`wss://ws.twelvedata.com/v1/quotes/price`), subscribe to all `SYMBOLS`, wait for
+  `subscribe-status` (record `success`/`fails` per symbol), heartbeat every 10 s, reconnect with backoff + jitter.
+  Each `price` event gets `seq += 1` **per symbol**. Ring buffer: the last 2,000 ticks per symbol. `epoch` = the server
+  start id. A browser gets only the symbol it asked for in `hello` (switching symbol = a new `hello`).
+- Keys (D26): prod uses the host Pro key from Secret Manager; local real-feed tests use our own Basic key
+  (`labs/.env`, BTC/USD only); the local default is `FEED=synthetic`.
 - Test/dev: `FEED=synthetic` (a random walk at ~1 tick/s, no key needed) is the default locally; `FEED=twelvedata` in
   prod.
 - Chaos endpoints (demo only, synthetic or prod): `POST /api/chaos/{drop|duplicate|late|gap}` injects the fault into

@@ -44,6 +44,10 @@ D1–D14 in DECISIONS.md. Add new ones as they happen.
     **BTC/USD, ETH/USD, SOL/USD** (crypto trades on Sunday) → the server fans out per symbol (`seq` per symbol) → the
     demo gets a **symbol switcher** ("~1 event per second **per symbol**" in the task). Credit limits for history are
     unknown [U] → keep the 60 s cache + credit guard.
+  - **Plan [V 13:13]: PRO** (`/api_usage`: `plan_category: "pro"`, `plan_limit: 610`/min; pricing: no daily limit,
+    500 WS credits, personal/internal licence). → DECISIONS D26–D29: prod = Pro key; local real-feed = our Basic key
+    (`labs/.env`) or `FEED=synthetic`; symbols BTC/USD, ETH/USD, SOL/USD, EUR/USD, AAPL; 5,000 1-min bars per symbol +
+    scroll-left paging; README "Data & licensing".
   - Load it locally with a relative path (uv splits paths with spaces): from a folder without spaces in the relative
     path, e.g. `uv run --env-file ../../../../twinchart/.env …` from `labs/`, or `--env-file .env` from `twinchart/`.
 - prepared code allowed? · video format? · judging criteria?: fill in when the hosts answer.
