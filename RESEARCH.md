@@ -35,7 +35,7 @@ quotes are [AR-tool] (Reddit is blocked for Claude). Use them as "users report",
 | 1 | Timeframe switch takes 10 s to a minute | r/TradingView 1xudwc8 [AR, the owner opened it 10 Dec] | Derived timeframes, 0 network calls (D6) |
 | 2 | Charts silently freeze; is the market flat or the feed broken? | r/Webull i9348x, r/Coinbase 1qvxbdj [AR-tool] | F1 badge "reconnecting · last tick N s ago" (D10) |
 | 3 | Phantom 10-minute gaps that aren't real; "the trader should see a clear warning" | r/TradingView 1u4l0xa [AR-tool] | F1 hatched gaps + provenance (D5, D10) |
-| 4 | Out-of-order/duplicate ticks crash or blank the chart | LWC docs: `update()` only touches the last bar [V]; SO tag answers [AR-tool] | Commutative merge, never throws (D3, D4) |
+| 4 | Out-of-order/duplicate ticks crash or blank the chart | LWC 5.3.0 typings [V]: `update(bar)` takes only the newest bar or a later one; `update(bar, true)` can change an older one, but slower, and it replaces the whole bar, so merging ticks is the app's job; SO tag answers [AR-tool] | Commutative merge, never throws (D3, D4) |
 | 5 | The view jumps when bars arrive while you scroll | LWC #1521 [V] | D15 |
 | 6 | Late prints paint "god candle" wicks | r/TradingView 18z6y94 [AR-tool] | Quarantine (D16) |
 | 7 | Smooth-zoom wobble wastes 1–2 s per action | r/TradingView 1yg4mvi (Dec 2026) [AR-tool] | No animation (D18) |

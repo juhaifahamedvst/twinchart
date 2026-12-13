@@ -175,7 +175,14 @@ long-press, Live, no page zoom or scroll by accident.
 | D80 | Fit and Live for thumbs | On `pointer: coarse`: 40 px high, ≥ 48 px wide, at the **bottom left** | Bigger buttons in the old place (bottom right); 44 px for a mouse too | D20 promised "big, thumb-friendly", but they were 35×26 and 49×26 px. At the bottom right they sit on the newest candles, so bigger would hide more of what matters most | `test/web.test.ts` (2 tests, 3 mutations caught); phone emulation: 48×40 and 54×40 px, 8 px apart, a real tap on Live works [V 16:49] |
 | D81 | The demo page on a phone | CSS only, under 480 px: title + timeframes on row 1, symbols on row 2, a 9 px footer, no "server feed" text. Also an empty favicon (its 404 was the only console error) | Hiding the Chaos panel or the footer; a scrolling button bar (hidden buttons are not found) | The chart had 48% of an iPhone screen and 41% of a small Android one; now 64% and 62%, with all 17 buttons visible | Phone emulation: chart 317 → 428 px at 390×664, 265 → 394 px at 360×640 [V 16:49] |
 
-## Tried and changed (fill in during the build)
+## Added in the freeze window: sweep 4 (13 Dec, 17:07–)
+
+| # | Decision | Chose | Rejected | Why | Evidence |
+|---|---|---|---|---|---|
+| D82 | A hidden chart keeps its place | `ChartModel.setSize()` ignores a size with no room for a plot (no height, or no wider than the price axis) once the chart has had a real one | Ignoring only 0×0 (see "Tried and changed"); a special "hidden" mode in the API | A 0-wide plot has no anchor, so D15 and rule 8 stopped working while hidden: each new minute moved a scrolled-back view by 1 bar, and 1m → 1h showed 3 candles instead of 25 | `test/state.test.ts` (3 tests; no guard, a 0-only guard and a guard that never lets go are all caught). Chrome, 800 px chart, `display:none` and 400 → 100 → 12 → 0 px: old bundle 1360..1453 → 1370..1463, new bundle 1360..1453 → 1360..1453 [V 17:13] |
+| D83 | Long-press on an iPhone | `-webkit-user-select:none` and `-webkit-touch-callout:none` next to `user-select:none` | Calling `preventDefault()` on touch events | iOS Safari lists only the prefixed property (MDN browser data), so a long-press for the crosshair could select text | `test/web.test.ts` checks the style. **Not tested on iOS** |
+
+## Tried and changed
 - `constructor(readonly url: string)` in a test fake → Node's strip-only TypeScript refuses parameter properties
   (`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`); written as a plain field [V].
 - Seen in Chrome with the real feed: REST history ends a minute or two before "now", so a hatched gap shows between
@@ -201,6 +208,9 @@ long-press, Live, no page zoom or scroll by accident.
 - Legend v1 on a phone (D72) wrapped every line into its own 24 px row. Complete, but on a 360 px phone it covered two
   thirds of the plot. Found by looking at a phone screenshot, not by a test: the test only checked that no text was cut
   off. v2: D79, with a test on how much is covered [V 16:43].
+- Hidden chart v1 (D82) ignored only a 0×0 size. A panel that closes with an animation passes through small widths
+  first (800 → 400 → 100 → 12 → 0 px); at 12 px the plot is already 0 wide, v1 kept that size and the view moved again.
+  Found by trying it before writing the fix. v2 ignores every size with no room for a plot [V 17:09].
 - Keyboard focus ring v1 used `outline-offset:-2px`: the ring was drawn but hidden under the two absolutely-placed
   canvases (computed `outline: auto`, nothing visible). v2: no offset, so the browser's own ring shows outside the
   chart. It also shows after a mouse click (Chrome reports `:focus-visible` true for our scripted `focus()`): kept,

@@ -109,6 +109,7 @@ export interface ChartEvents {
    NaN). `BarView.volume` = `null` for NaN; the legend shows "n/a", never 0 (D32).
 7. **Viewport on new data:** if the user is at the live edge, the view follows; if they scrolled back, the view stays
    put ("jump to live" button appears).
+   A hidden chart (no height, or no wider than the price axis) keeps its last real size, so rules 7–9 hold while hidden (D82).
 8. **Timeframe switch:** keep the time at the view's right edge (or the crosshair time if it is shown) and map it to
    the new index space. 0 network calls. The forming higher-timeframe bar already holds its ticks (D17). Switching
    back (1m → 1h → 1m) returns to the same minute, unless the user panned, zoomed or pressed Fit/Live in between (D76).
