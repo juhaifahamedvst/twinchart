@@ -19,3 +19,8 @@ web/dist/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Library build (root)
+node_modules/
+dist/
+*.tsbuildinfo
