@@ -1,9 +1,10 @@
 # STATE (update at every checkpoint, then commit, then /clear)
 
-- **Now:** 14:55 · **G done** (golden path in prod) → next: **T** (F1 + F2 by 17:30) · prod URL: https://twinchart-817307216482.me-central1.run.app
+- **Now:** 15:28 · **Z work done** (examples, README, PORTING.md, keyboard; in prod) → freeze 18:15 → next: publish
+  the repo at 19:12 (see Next) · prod URL: https://twinchart-817307216482.me-central1.run.app
 - **Decoded by:** the coach window (Hackathon-Prep), 12:15–12:45. `/hackday` was NOT used (its template assumes
   Lightweight Charts + MCP, which the task bans/doesn't ask for).
-- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D59) · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
+- **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D68) · PORTING.md · `examples/` · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
 
 - **13:30:** outside review applied (D30–D33): `seenSeq` ring, `prependHistory` + `setOptions`, volume NaN/null,
   client-side-only chaos, canvas zeroing + pointer capture. **Start K now.**
@@ -88,14 +89,35 @@
   the first tick`.
 - Commits `dbb516a`, `1105e5f`.
 
+## Done at Z (15:28) [V]
+- **Examples** (`examples/`, served at `/examples/`, D65): `script-tag.html` (IIFE + feed adapter, `?symbol=`),
+  `esm.html` (own data, crosshair event, tf, destroy), `iframe.html` (+ resize button), `ts/main.ts` type-checked
+  against `dist/*.d.ts` (`npm run typecheck:examples`; removing its `@ts-expect-error` → 1 error). `package.json`
+  exports `twinchart/feed`. Server mounts `/examples`; Dockerfile copies it; 1 new pytest.
+- **README:** 5-minute usage (script tag, feed, ESM, TS, iframe), API table, gestures + keyboard, edge cases → tests,
+  architecture, Measured table (each number with how), "what can't be protected", Data & licensing.
+- **PORTING.md** (AC3, D67): type map, file map, platform map, tests-first order; Dart names marked [U].
+- **Keyboard** (D66): pure `src/platform/keys.ts` + one `keydown` on the focused chart wrapper (never `window`);
+  ←/→ pan, ↑/↓/+/− zoom at the right edge, F fit, End live, Esc; Ctrl/Cmd/Alt left to the browser.
+  `test/keys.test.ts` (5); mutation caught.
+- **Tests:** 83 node + 16 pytest; typecheck 0; examples typecheck 0; build OK (IIFE 66.6 KB raw / 12.3 KB min+gzip).
+- **Prod:** revision `twinchart-00007-wzq` (15:23). `/health` live; `/examples/*` 200. Chrome on prod: iframe example
+  live, click + ← pans inside the frame (parent scroll 0); demo: 3–4 pages loaded by keyboard panning (24,999 bars),
+  tf switch 0.8–3.2 ms; history 5,000 bars 1,617 ms cold (ETH/USD) / 214 ms warm (BTC/USD).
+- Local (synthetic): all 3 examples, destroy → all 0, canvases removed; demo keys; 100× create/destroy → all 0.
+- Commits `3ee3d6c`, `3a1c9f8`, `a41c697`, `6995c0e` + this checkpoint.
+
 ## Next (in order)
-6. **Z (→ 18:15):** README pass (iframe/ESM/TS examples, "what can't be protected"), PORTING.md (AC3), keyboard if
-   time; freeze.
-7. **Video hygiene (19:12):** never show `.env` or the host email; close the Gmail/Slack/Secret Manager tabs; `cls` (or
+6. **Until the 18:15 freeze:** nothing required is left. Only small, tested fixes; no new features. Run `npm test`
+   before any commit.
+7. **Publish at 19:12 (the owner confirms each step):** a count-only scan that the key value never appears in git
+   history (prints a number, never the key); check that the commit author email is OK to be public; create the
+   public GitHub repo and push.
+8. **Video hygiene (19:12):** never show `.env` or the host email; close the Gmail/Slack/Secret Manager tabs; `cls` (or
    a fresh terminal) before recording.
 
 ## Decisions log
-D1–D54 in DECISIONS.md. Add new ones as they happen.
+D1–D68 in DECISIONS.md. Add new ones as they happen.
 
 ## Open bugs
 - none yet
