@@ -5,6 +5,9 @@
   Lightweight Charts + MCP, which the task bans/doesn't ask for).
 - **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D14) · RESEARCH.md · STATE.md
 
+- **13:30:** outside review applied (D30–D33): `seenSeq` ring, `prependHistory` + `setOptions`, volume NaN/null,
+  client-side-only chaos, canvas zeroing + pointer capture. **Start K now.**
+
 ## Next (in order)
 1. **Scaffold** (≤ 15 min): `package.json` (scripts: `build` = esbuild ESM + IIFE + `tsc --emitDeclarationOnly`,
    `test` = `node --test`, `dev`), `tsconfig.json` (strict, ES2022, DOM lib only for `src/render` + `src/platform`), the

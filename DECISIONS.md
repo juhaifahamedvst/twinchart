@@ -53,5 +53,20 @@ WS probe (0 credits): BTC/USD, ETH/USD, SOL/USD, EUR/USD, AAPL, XAU/USD all subs
 | D28 | History budget | 5,000 × 1-min bars per symbol at load (~3.5 days); **scroll-left loads older pages** (`end_date`), prepended with the candles kept in place (D15); per-page server cache; a guard far below 610/min | Fetching each timeframe from the API; no cache | 610/min removes the credit squeeze, but a week of judges' traffic must never burn it. Timeframes stay derived from 1-min (D6) | `/api_usage` [V] |
 | D29 | Licence honesty | README "Data & licensing": the demo uses the host-provided key for this hackathon; individual plans are personal/internal use, so a public app for end users needs a business plan; the key never leaves the server | Silence | Data hygiene includes being honest about what the data licence allows | Pricing page [V] |
 
+## Fixed before coding: an outside contract review (13 Dec, 13:25)
+
+An outside review (`TwinChart_4_Contract_Fixes.md`, from the owner) found 4 contract bugs. Each was checked against
+`contracts.md` before applying; all 4 were real.
+
+| # | Decision | Chose | Rejected | Why | Evidence |
+|---|---|---|---|---|---|
+| D30 | Duplicate detection | A bounded `seenSeq` ring + set (last 4,096 `seq`s) | Comparing only with `openSeq`/`closeSeq` | A duplicate of a middle `seq` (102 between 101 and 103) slipped through. OHLC survived (max/min is idempotent), but the F1 duplicate counter and volume did not | contracts §2/§3 rule 3 before the fix |
+| D31 | Batch prepend + live options | `prependHistory(bars)` (one O(N) merge, view anchored by time) and `setOptions(patch)` (htfGhost, theme, timeZone, K) | A `pushBar` loop (O(N²) typed-array shifts); destroy + recreate to toggle F2 | Scroll-left paging (D28) and the F2 toggle need both, without stutter | contracts §1 before the fix |
+| D32 | Missing volume | `NaN` in the typed array, `null` in `BarView`, "n/a" in the legend | Storing 0 | 0 is a real traded volume; showing it for "unknown" is a fake number (our own honesty rule) | contracts §3 rule 6 said "otherwise 0" |
+| D33 | Where chaos runs | **Client-side only**, in the browser's feed adapter (drop = close *this* socket → real reconnect + replay; duplicate; late; local gap → backfill) | Server `POST /api/chaos/*` | On the shared prod server, one click would break the feed for every judge at once | contracts §4 before the fix |
+
+Also taken: `canvas.width = canvas.height = 0` in `destroy()` (frees backing memory across 100× create/destroy) and
+`setPointerCapture` on drag start (edge-safe drags).
+
 ## Tried and changed (fill in during the build)
 - …

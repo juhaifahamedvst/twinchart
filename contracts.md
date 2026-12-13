@@ -19,9 +19,11 @@ export interface ChartOptions {
 
 export interface Chart {
   setHistory(bars: BarInput[]): void;     // replaces all data (sorted or not; deduped by time)
+  prependHistory(bars: BarInput[]): void; // O(N) batch merge of OLDER bars (scroll-left paging); view stays anchored by time (D15, D31)
   pushTick(tick: TickInput): TickResult;  // live update, merged commutatively (§3)
   pushBar(bar: BarInput): void;           // idempotent upsert by time (REST backfill, closed bars)
   setTimeframe(tf: Timeframe): void;      // instant, derived from base bars; keeps the time window in view
+  setOptions(patch: Partial<ChartOptions>): void; // live toggles: htfGhost, theme, timeZone, lateWindowBuckets (D31)
   setFeedStatus(s: FeedStatus): void;     // F1 badge: the adapter tells the chart the connection state
   resize(width?: number, height?: number): void; // explicit size, or re-measure the container
   on<E extends keyof ChartEvents>(e: E, cb: ChartEvents[E]): () => void; // returns unsubscribe
@@ -42,13 +44,17 @@ export interface ChartEvents {
 }
 ```
 
-`BarView` = `{ time, open, high, low, close, volume, provenance: 'history' | 'live' | 'late-fixed' | 'open' }`.
+`BarView` = `{ time, open, high, low, close, volume: number | null, provenance: 'history' | 'live' | 'late-fixed' |
+'open' }` (`volume` is `null` when the feed gives none; the legend shows "n/a", D32).
 
 ## 2. Core data structures (`src/core/`; explicit, so they port to Dart)
 
 - **BarStore** (base timeframe 60 s): parallel columns, sorted by `time`, no holes in the arrays:
-  - `time: Float64Array`, `open/high/low/close/volume: Float64Array`;
+  - `time: Float64Array`, `open/high/low/close/volume: Float64Array` (`volume` = `NaN` when unknown, never a fake 0,
+    D32);
   - `openSeq/closeSeq: Float64Array` (`-Infinity` = from history);
+  - `seenSeq`: a bounded ring + set of the last **4,096** applied `seq` values (portable: an array + a hash set), so a
+    duplicate of a *middle* `seq` (e.g. 102 between 101 and 103) is detected (D30);
   - `flags: Uint8Array` (bit 0 open, bit 1 live-touched, bit 2 late-fixed, bit 3 history).
   - Capacity grows by doubling; `maxBars` drops the oldest.
   - Lookup by time is a binary search; the append at the end is O(1).
@@ -68,7 +74,9 @@ export interface ChartEvents {
 2. **Commutative OHLC:** `high = max`, `low = min`; `open` = the price of the tick with the **lowest** `seq` in the
    bucket; `close` = the price with the **highest** `seq`. So the same set of ticks gives the same bar in any arrival
    order.
-3. **Duplicates:** the same `seq` again → `'duplicate'`, no change. Without `seq`, a tick can't be told apart from a
+3. **Duplicates:** `seenSeq.has(seq)` → `'duplicate'`, no change, `counters.duplicates++`; otherwise record the
+   `seq` (evicting the oldest past 4,096) and merge. (OHLC alone would survive a middle duplicate, because max/min is
+   idempotent, but the counter and volume would not.) Without `seq`, a tick can't be told apart from a
    real repeated trade, so it is applied. That's why the feed adapter always sends `seq`, and REST data goes through
    `pushBar` (idempotent by time).
 4. **Late ticks:** a tick for an older bucket within `lateWindowBuckets` of the newest bar → it merges into that bar,
@@ -77,8 +85,9 @@ export interface ChartEvents {
 5. **History vs live:** history bars have `openSeq = closeSeq = -Infinity`. Closed minutes from history are
    authoritative: `pushBar` replaces them. For the open minute, live ticks merge into the history bar (the live close
    wins because any real `seq` > `-Infinity`).
-6. **Volume:** the sum of tick volumes when present; otherwise 0 (the Twelve Data crypto WS gives no per-tick volume, so
-   don't fake it).
+6. **Volume:** stored as `NaN` when unknown (the Twelve Data crypto WS gives no per-tick volume). A tick with a real
+   `volume`: if the bar's volume is `NaN`, set it; otherwise add. Derived timeframes sum the non-NaN values (all NaN →
+   NaN). `BarView.volume` = `null` for NaN; the legend shows "n/a", never 0 (D32).
 7. **Viewport on new data:** if the user is at the live edge, the view follows; if they scrolled back, the view stays
    put ("jump to live" button appears).
 8. **Timeframe switch:** keep the time at the view's right edge (or the crosshair time if it is shown) and map it to
@@ -119,8 +128,12 @@ touch, the OHLC readout goes to the top legend, never under the finger (D22).
   (`labs/.env`, BTC/USD only); the local default is `FEED=synthetic`.
 - Test/dev: `FEED=synthetic` (a random walk at ~1 tick/s, no key needed) is the default locally; `FEED=twelvedata` in
   prod.
-- Chaos endpoints (demo only, synthetic or prod): `POST /api/chaos/{drop|duplicate|late|gap}` injects the fault into
-  the stream so judges can see the edge cases on demand.
+- **Chaos is client-side only (D33).** There are NO server chaos endpoints: a fault on the shared upstream would break
+  the feed for every judge at once. The demo's Chaos panel drives the browser's own `src/feed` adapter:
+  - **Drop** = close *this browser's* socket → a real reconnect with `hello{lastSeq}` → server replay;
+  - **Duplicate** = re-push the last tick with the same `seq`;
+  - **Late** = push a tick for a bucket 1 or 5 buckets back;
+  - **Gap** = locally discard ticks for N seconds → a hatched gap → REST backfill fills it.
 
 ## 5. Bundles
 
