@@ -154,3 +154,6 @@ Also: the synthetic server now keeps **20,000** bars per symbol (4 pages), so pa
 - Backfill v1 fired 5 s after a minute closed. On prod the Gap's backfill came back without the lost minute: Twelve
   Data REST still ended at 10:43 at 10:45:20; 10:44 appeared at ~10:45:25 [V, 4 polls 10 s apart]. v2: wait 30 s,
   then retry every 15 s until the page holds the closed minute (D55).
+- F1 badge v1 kept the chart's last-tick time across `setHistory`. Found in review before testing on prod: after a
+  symbol switch (BTC/USD → AAPL on Sunday) the badge would say "live · last tick 30 s ago" for a minute, using BTC's
+  ticks. v2: `setHistory` forgets it (test "setHistory forgets the last tick") [V].

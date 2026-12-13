@@ -116,6 +116,19 @@ test('the badge is there even with no data yet (failure state 1: feed down at lo
   assert.deepEqual(f.badge, { text: 'offline · retrying in 5 s', tone: 'bad' });
 });
 
+test('setHistory forgets the last tick (a symbol switch must not borrow the old symbol\'s ticks)', () => {
+  const m = new ChartModel();
+  m.setSize(800, 400);
+  m.setHistory(history(50));
+  m.setFeed({ state: 'live' }, NOW - 300);
+  m.noteArrival(NOW - 1);
+  assert.equal(m.frame(NOW).badge!.text, 'live');
+  m.setHistory(history(40)); // e.g. BTC/USD → AAPL
+  m.setFeed({ state: 'live' }, NOW - 10); // the server's status after the new welcome
+  assert.equal(m.frame(NOW).badge!.text, 'live · waiting for the first tick');
+  assert.equal(m.frame(NOW + 70).badge!.text, 'connected · no trades for 1 min (market may be closed)');
+});
+
 test('the chart arrival time feeds the badge (noteArrival)', () => {
   const m = new ChartModel();
   m.setSize(800, 400);

@@ -72,6 +72,7 @@ export class ChartModel {
 
   setHistory(bars: readonly BarInput[]): void {
     this.#keepView(() => this.#store.setHistory(bars));
+    this.#lastArrival = null; // the last tick belonged to the replaced data (a symbol switch, a resync)
   }
   prependHistory(bars: readonly BarInput[]): void {
     this.#keepView(() => this.#store.prependHistory(bars));

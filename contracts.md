@@ -18,7 +18,7 @@ export interface ChartOptions {
 }
 
 export interface Chart {
-  setHistory(bars: BarInput[]): void;     // replaces all data (sorted or not; deduped by time); resets the seq space + counters (epoch resync, D38)
+  setHistory(bars: BarInput[]): void;     // replaces all data (sorted or not; deduped by time); resets the seq space + counters (epoch resync, D38) + the badge's last-tick time
   prependHistory(bars: BarInput[]): void; // O(N) batch merge of OLDER bars (scroll-left paging); view stays anchored by time (D15, D31)
   pushTick(tick: TickInput): TickResult;  // live update, merged commutatively (§3)
   pushBar(bar: BarInput): void;           // idempotent upsert by time (REST backfill, closed bars)
