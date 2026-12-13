@@ -1,6 +1,6 @@
 # STATE (update at every checkpoint, then commit, then /clear)
 
-- **Now:** 14:42 · **G done** (golden path in prod) → next: **T** (F1 + F2 by 17:30) · prod URL: https://twinchart-817307216482.me-central1.run.app
+- **Now:** 14:55 · **G done** (golden path in prod) → next: **T** (F1 + F2 by 17:30) · prod URL: https://twinchart-817307216482.me-central1.run.app
 - **Decoded by:** the coach window (Hackathon-Prep), 12:15–12:45. `/hackday` was NOT used (its template assumes
   Lightweight Charts + MCP, which the task bans/doesn't ask for).
 - **Files:** CLAUDE.md · PRD.md · contracts.md · DECISIONS.md (D1–D59) · RESEARCH.md · STATE.md · code in `src/`, `test/`, `server/`
@@ -46,22 +46,26 @@
 - Tests: 58 node + 14 pytest; typecheck 0. D49–D54 in DECISIONS.md.
 
 ## Done at G (14:42) [V]
-- **Feed adapter:** `backfill()` (auto: 5 s after a new live minute, twice per history load → closes the seam) and
+- **Feed adapter:** `backfill()` (auto: 30 s after a new live minute, retry every 15 s ×4 until REST has the closed
+  minute, twice per history load → closes the seam; REST lags ~25–30 s [V prod]) and
   `loadOlder()` (`end_date` = oldest bar, overlap filtered, one in flight, cool-down, `exhausted`). `FeedSink` now has
   `pushBar` + `prependHistory`. 4 new tests.
 - **Server:** latest pages with `outputsize ≤ 50` cached 10 s (D59); synthetic keeps 20,000 bars (4 pages). 1 new pytest.
 - **Demo:** Chaos panel = a sink wrapper (Drop, Duplicate, Reorder 5, Late, Too late, Gap → backfill), held ticks
   cleared on symbol switch; paging on `rangeChange`; footer shows backfills / oldest / pages.
 - **Web:** touch long-press crosshair (400 ms, 8 px slop; 2nd finger = pinch; `contextmenu` prevented).
-- **Tests:** 62 node + 15 pytest; typecheck 0; build OK (IIFE 55.0 KB, feed 14.3 KB). Commit `a89fcf7`.
-- **Prod** revision `twinchart-00002-xn9` (14:38), `/health` live, 5 symbols subscribed. Chrome on prod: 5,000 bars in
+- **Tests:** 63 node + 15 pytest; typecheck 0; build OK (IIFE 55.0 KB, feed ~15 KB). Commits `a89fcf7`, `9e5d85c`,
+  `9ca30f4`.
+- **Prod** revision `twinchart-00004-zkv` (14:48; 00002 at 14:38 had the 5 s backfill + wall-clock Gap, both fixed), `/health` live, 5 symbols subscribed. Chrome on prod: 5,000 bars in
   1,367 ms; after 2 backfills **0 gaps at the live edge**; 3 real pages (+4,999 each, Twelve Data `end_date` is
   inclusive) to 20,000 bars, join exact (older page ends at the old oldest bar, 0 holes); Drop → reconnect 1, replayed
   1; Duplicate → `duplicate`; tf 1m→5m 5.0 ms, →1h 1.5 ms, →1m 0.8 ms with 20,000 bars.
 - Local (synthetic): Too late → `late-dropped`; Reorder 5 → 5× `applied`; Gap → hatched gap → backfill → 0 gaps;
   long-press (synthetic touch events) → crosshair, no pan; quick move → pan; 100× create/destroy → all 0.
-- **Open question:** one unexplained `late-fixed 1` during the local chaos run (several chaos buttons at once). Re-run
-  Late alone (wait 70 s) at T to confirm `late-fixed`.
+- **Prod chaos [V 10:49–10:53 UTC]:** Gap → hatched gap at 10:51:02 → 2 backfill retries while REST lagged → closed
+  at 10:51:33 (0 gaps); Late alone → `late-fixed`. Seam on load: 2 auto backfills + 1 retry, 0 gaps.
+- **Still unexplained (minor):** one extra `late-fixed 1` in the first local chaos run (4 chaos actions overlapping;
+  not reproduced since).
 
 ## Next (in order)
 6. **T** (→ 17:30): F1 badge/open marker/counters UI (`setFeedStatus` already fed by the adapter), F2 ghost.
