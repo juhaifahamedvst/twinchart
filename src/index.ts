@@ -1,9 +1,16 @@
-// TwinChart public entry. createChart() arrives with the renderer (step 3); for now only the types.
+// TwinChart public entry: createChart + types. Nothing else is public (contracts §1).
+export { createChart } from './chart.ts';
+export type { Chart, DebugStats } from './chart.ts';
 export type {
   BarInput,
   BarView,
+  ChartEvents,
+  ChartOptions,
+  ChartSnapshot,
   Counters,
+  FeedStatus,
   Provenance,
+  Theme,
   TickInput,
   TickResult,
   Timeframe,

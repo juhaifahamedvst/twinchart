@@ -1,0 +1,216 @@
+// ChartModel: the headless chart. Data + viewport + crosshair + feed status, and the rules that tie them:
+// the view follows only at the live edge (rule 7, D15), prepends keep candles in place (rule 9), and a
+// timeframe switch keeps your place (rule 8). Pure: runs in node --test; the web layer only calls it.
+
+import { BarStore, barView, findGaps } from './bars.ts';
+import { buildFrame } from './frame.ts';
+import type { RenderModel } from './frame.ts';
+import type { PriceRange } from './pricescale.ts';
+import { TimeframeCache, isTimeframe } from './timeframe.ts';
+import * as ts from './timescale.ts';
+import type { Viewport } from './timescale.ts';
+import type {
+  BarInput,
+  BarView,
+  ChartOptions,
+  ChartSnapshot,
+  FeedStatus,
+  SeriesView,
+  TickInput,
+  TickResult,
+  Timeframe,
+} from './types.ts';
+
+const DEFAULT_AXIS_W = 64;
+
+export class ChartModel {
+  #store: BarStore;
+  #cache: TimeframeCache;
+  #tf: Timeframe;
+  #vp: Viewport = ts.defaultViewport();
+  #w = 0;
+  #h = 0;
+  #axisW = DEFAULT_AXIS_W;
+  #range: PriceRange | null = null;
+  #cross: { x: number; y: number } | null = null;
+  #feed: FeedStatus = { state: 'connecting' };
+  #timeZone: string | undefined;
+  #htfGhost: Timeframe | null;
+
+  constructor(opts: ChartOptions = {}) {
+    this.#store = new BarStore({ maxBars: opts.maxBars, lateWindowBuckets: opts.lateWindowBuckets });
+    this.#cache = new TimeframeCache(this.#store);
+    this.#tf = isTimeframe(opts.timeframe) ? opts.timeframe : 60;
+    this.#timeZone = opts.timeZone;
+    this.#htfGhost = opts.htfGhost === undefined ? 3600 : opts.htfGhost;
+  }
+
+  get tf(): Timeframe {
+    return this.#tf;
+  }
+  get series(): SeriesView {
+    return this.#cache.get(this.#tf);
+  }
+  get baseBars(): number {
+    return this.#store.length;
+  }
+  get plotW(): number {
+    return Math.max(0, this.#w - this.#axisW);
+  }
+  get viewport(): Viewport {
+    return { ...this.#vp };
+  }
+  get htfGhost(): Timeframe | null {
+    return this.#htfGhost;
+  }
+
+  // ---- data (each change keeps the view: follow at the live edge, else anchor by time) ----
+
+  setHistory(bars: readonly BarInput[]): void {
+    this.#keepView(() => this.#store.setHistory(bars));
+  }
+  prependHistory(bars: readonly BarInput[]): void {
+    this.#keepView(() => this.#store.prependHistory(bars));
+  }
+  pushBar(bar: BarInput): void {
+    this.#keepView(() => this.#store.pushBar(bar));
+  }
+  pushTick(tick: TickInput): TickResult {
+    return this.#keepView(() => this.#store.pushTick(tick));
+  }
+
+  #keepView<R>(mutate: () => R): R {
+    const pw = this.plotW;
+    const a = ts.isLive(this.#vp) ? null : ts.captureAnchor(this.#vp, this.series, pw, pw);
+    const r = mutate();
+    const s = this.series;
+    this.#vp = a ? ts.restoreAnchor(this.#vp, s, pw, a) : ts.clampViewport(this.#vp, s.length, pw);
+    return r;
+  }
+
+  setTimeframe(tf: Timeframe): boolean {
+    if (!isTimeframe(tf) || tf === this.#tf) return false;
+    const pw = this.plotW;
+    const x = this.#cross ? this.#cross.x : pw;
+    const a = ts.isLive(this.#vp) ? null : ts.captureAnchor(this.#vp, this.series, pw, x);
+    this.#tf = tf;
+    this.#range = null;
+    const s = this.series;
+    this.#vp = a ? ts.restoreAnchor(this.#vp, s, pw, a) : ts.clampViewport(this.#vp, s.length, pw);
+    return true;
+  }
+
+  setOptions(patch: Partial<ChartOptions>): void {
+    if ('timeZone' in patch) this.#timeZone = patch.timeZone;
+    if (patch.lateWindowBuckets !== undefined) this.#store.setLateWindow(patch.lateWindowBuckets);
+    if ('htfGhost' in patch) this.#htfGhost = patch.htfGhost ?? null;
+    if (patch.timeframe !== undefined) this.setTimeframe(patch.timeframe);
+  }
+
+  setFeed(s: FeedStatus): void {
+    this.#feed = { ...s };
+  }
+
+  // ---- size + gestures (pure math in timescale.ts) ----
+
+  setSize(w: number, h: number): void {
+    this.#w = Number.isFinite(w) && w > 0 ? w : 0;
+    this.#h = Number.isFinite(h) && h > 0 ? h : 0;
+    this.#vp = ts.clampViewport(this.#vp, this.series.length, this.plotW);
+  }
+  panBy(dx: number): void {
+    this.#vp = ts.panBy(this.#vp, this.series.length, this.plotW, dx);
+  }
+  zoomAt(x: number, factor: number): void {
+    this.#vp = ts.zoomAt(this.#vp, this.series.length, this.plotW, x, factor);
+  }
+  pinch(cx: number, prevDist: number, dist: number): void {
+    this.#vp = ts.pinch(this.#vp, this.series.length, this.plotW, cx, prevDist, dist);
+  }
+  fit(): void {
+    this.#vp = ts.fit(this.series.length, this.plotW);
+    this.#range = null;
+  }
+  goLive(): void {
+    this.#vp = ts.goLive(this.#vp, this.series.length, this.plotW);
+    this.#range = null;
+  }
+  setCrosshair(x: number, y: number): void {
+    this.#cross = Number.isFinite(x) && Number.isFinite(y) ? { x, y } : null;
+  }
+  clearCrosshair(): void {
+    this.#cross = null;
+  }
+
+  // ---- output ----
+
+  frame(nowSec: number): RenderModel {
+    const input = {
+      series: this.series,
+      vp: this.#vp,
+      width: this.#w,
+      height: this.#h,
+      axisW: this.#axisW,
+      prevRange: this.#range,
+      crosshair: this.#cross,
+      timeZone: this.#timeZone,
+      feed: this.#feed,
+      nowSec,
+    };
+    let out = buildFrame(input);
+    if (out.axisW !== this.#axisW) {
+      // The price labels need a different axis width: lay out once more with it (D21 hysteresis keeps this rare).
+      this.#axisW = out.axisW;
+      this.#vp = ts.clampViewport(this.#vp, input.series.length, this.plotW);
+      out = buildFrame({ ...input, vp: this.#vp, axisW: this.#axisW });
+    }
+    this.#range = out.range;
+    return out.model;
+  }
+
+  /** The bar under the crosshair, for the crosshair event. */
+  crosshairInfo(): { time: number; bar?: BarView } | null {
+    const s = this.series;
+    const n = s.length;
+    const c = this.#cross;
+    if (!c || n === 0 || c.x < 0 || c.x > this.plotW) return null;
+    const i = Math.min(n - 1, Math.max(0, Math.round(ts.xToIndex(this.#vp, n, this.plotW, c.x))));
+    const bar = barView(s, i);
+    return bar ? { time: bar.time, bar } : null;
+  }
+
+  visibleTimeRange(): { from: number; to: number } | null {
+    const s = this.series;
+    const vr = ts.visibleRange(this.#vp, s.length, this.plotW);
+    return vr ? { from: s.time[vr.from]!, to: s.time[vr.to]! } : null;
+  }
+
+  getState(): ChartSnapshot {
+    const s = this.series;
+    const vr = ts.visibleRange(this.#vp, s.length, this.plotW);
+    let ohlc: ChartSnapshot['ohlc'] = null;
+    let gaps: ChartSnapshot['gaps'] = [];
+    if (vr) {
+      let hi = -Infinity;
+      let lo = Infinity;
+      for (let i = vr.from; i <= vr.to; i++) {
+        if (s.high[i]! > hi) hi = s.high[i]!;
+        if (s.low[i]! < lo) lo = s.low[i]!;
+      }
+      ohlc = { open: s.open[vr.from]!, high: hi, low: lo, close: s.close[vr.to]! };
+      gaps = findGaps(s, vr.from, vr.to).map((i) => ({ from: s.time[i]!, to: s.time[i + 1]! }));
+    }
+    return {
+      tf: this.#tf,
+      bars: s.length,
+      visible: vr ? { from: s.time[vr.from]!, to: s.time[vr.to]!, bars: vr.to - vr.from + 1 } : null,
+      ohlc,
+      gaps,
+      priceRange: this.#range ? { ...this.#range } : null,
+      barSpacing: this.#vp.barSpacing,
+      atLiveEdge: ts.isLive(this.#vp),
+      feed: { ...this.#feed },
+      counters: this.#store.counters,
+    };
+  }
+}

@@ -82,6 +82,24 @@ Also taken: `canvas.width = canvas.height = 0` in `destroy()` (frees backing mem
 | D40 | Enforcing a pure core | Two checks: `tsconfig.core.json` compiles `src/core` with **lib ES2022 only and `types: []`**, so `window`, `setTimeout`, `performance` don't exist there; plus a grep test (comments stripped) with a self-test | The grep test alone | The compiler catches what a regex misses; the grep test runs in `npm test` | [V] a scratch file with `setTimeout`, `window`, `performance` under those settings → 3 × TS2304 |
 | D41 | TypeScript version | **TS 7.0.2** (the native `tsc`) | TS 5.9 | All our options work. Note: the emitted `.d.ts` keeps `.ts` import paths (`rewriteRelativeImportExtensions` does not rewrite declarations), but consumers still resolve them | [V] a scratch consumer importing `twinchart` type-checks under `moduleResolution` `bundler` and `nodenext` (only the deliberate bad line errors) |
 
+## Added during step 3: scales, chart model, renderer (13 Dec, 13:55–14:10)
+
+| # | Decision | Chose | Rejected | Why | Evidence |
+|---|---|---|---|---|---|
+| D42 | Viewport model | `{barSpacing, rightOffset}` with `rightOffset` counted from the **last** bar; live edge = `rightOffset > -0.5`. When scrolled back, every data change records `{time, x}` at the right edge and restores it after (one mechanism for new bar, late insert, maxBars drop, prepend). A tf switch anchors at the crosshair (if shown) or the right edge; live stays live | Storing a visible index range; special-casing each data path | Prepend is anchored by construction; one tested rule instead of four (rules 7–9, D15) | Tests "scrolled back, the view stays put…" and "a timeframe switch keeps the right-edge time" |
+| D43 | Where the chart state lives | `ChartModel` in `src/core/state.ts`: headless (store + caches + viewport + crosshair + feed), so `getState()`, follow-live and anchoring run in `node --test`; `src/chart.ts` is a thin glue layer | State inside the DOM class | More of the library is testable without a browser, and it ports to Dart as-is | 22 new core tests (+1 Disposer test), 0 DOM |
+| D44 | Fit / Live controls | Small `<button>`s the library puts in its own wrapper ("Live ›" only when scrolled back) | New public `fit()`/`goLive()` methods | The contract says nothing else is public; the PRD wants one-tap Fit + Live (D20) | Demo [V]: the button shows after a drag back |
+| D45 | Autoscale hysteresis | Expand at once; keep the old range while the fit sits inside it and covers ≥ 70%; else take the fit | Animated rescale; recompute every frame | No jitter while panning, no animation (D18) | Test "autoscale expands at once and shrinks lazily" |
+| D46 | Axis width | Estimated as label chars × 7 px + 16 (monospace font), grows at once, shrinks after 2+ chars | `measureText` in the core | The core has no canvas; with a monospace font, a char-count estimate is exact enough and testable | Test "axis width: grows at once, shrinks only after 2 chars" |
+| D47 | Time labels | `Intl.DateTimeFormat` (en-GB, h23, the given zone) in `core/frame.ts`; a label where `floor(t/step)` changes (works across gaps); step chosen so labels are ≥ 80 px apart | A DOM formatter callback | Intl is ECMA-402 (not DOM, so the purity test allows it); in Dart it maps to the `intl` package. Day-step boundaries are UTC midnight (04:00 in Dubai): documented, not hidden | Demo [V]: labels show Dubai local time |
+| D48 | Wheel and pointer mapping | Wheel factor `exp(-deltaY·0.0015)` (ctrl-wheel ×0.01 = trackpad pinch), zoom anchored at the cursor, the crosshair moves with the wheel; 1 pointer pans, 2 pinch around the moving center | Fixed zoom steps | Proportional to the scroll and symmetric in/out (D19), no inertia added (D18) | [V] dispatched wheel −300 at x=400 → visible 199 → 132 bars, crosshair at x=400 |
+
+Measured in the demo (Chrome, 4,321 bars, [V] 14:05): tf switch 1m→5m **2.8 ms** (first build), →1h **0.8 ms**;
+100× create/destroy → `debugStats()` max after destroy = all 0; one global (`TwinChart`); IIFE bundle 53.5 KB.
+
 ## Tried and changed (fill in during the build)
+- `npm run dev` with `--watch` exits at once when started in the background ("stopped automatically because stdin was
+  closed"); changed to `--watch=forever` [V].
+- Mutation check on `zoomAt` (cursor anchor removed) → the zoom test fails [V].
 - npm 12.2.2 blocks esbuild's `postinstall` script ("not covered by allowScripts"). esbuild 0.28.2 still runs (the
   `@esbuild/win32-x64` optional package carries the binary), so nothing was approved [V `npx esbuild --version`].

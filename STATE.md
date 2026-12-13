@@ -1,6 +1,6 @@
 # STATE (update at every checkpoint, then commit, then /clear)
 
-- **Now:** 13:55 · step **K done** (22 min late vs 13:30) → next: step 3 (scales, state, frame, canvas, createChart) ·
+- **Now:** ~14:10 · **step 3 done** (ahead of the 14:35 box) → next: **L** (server/app.py + Dockerfile + deploy) ·
   prod URL: none yet
 - **Decoded by:** the coach window (Hackathon-Prep), 12:15–12:45. `/hackday` was NOT used (its template assumes
   Lightweight Charts + MCP, which the task bans/doesn't ask for).
@@ -19,11 +19,21 @@
 - **Tests:** 30 pass in 2.3 s (`npm test`); typecheck 0 errors; build OK. Mutation check: 3 planted bugs each caught.
 - **Decisions:** D36–D41 + "Tried and changed". contracts.md: `'invalid'`, `invalid` counter, rule 11, change log.
 
+## Done at step 3 (14:10) [V]
+- **Core:** `timescale.ts` (index axis + pure gestures + `{time,x}` anchor), `pricescale.ts` (autoscale, D34 guard,
+  nice ticks, axis width), `state.ts` (`ChartModel`, headless), `frame.ts` (RenderModel, visible slice only).
+- **Render/platform:** `render/canvas.ts` + `theme.ts` (2 canvases), `platform/disposer.ts`, `platform/web.ts`
+  (pointer capture, pinch, wheel, ResizeObserver, one RAF, Fit/Live buttons), `src/chart.ts` (`createChart`, full
+  contract API). `demo/index.html` = synthetic in-page feed + tf buttons + 100× stress (`npm run dev` →
+  http://127.0.0.1:8077/demo/).
+- **Tests:** 53 pass (`npm test`); typecheck 0 errors; build OK (IIFE 53.5 KB). Chrome check: candles + live ticks,
+  pan/zoom/tf switch, 100× create/destroy → all 0. D42–D48 in DECISIONS.md.
+- **Moved to G:** touch long-press crosshair · scroll-left paging trigger (demo calls `prependHistory` on
+  `rangeChange`) · Chaos panel. **At T:** F1 badge/open marker/counters UI, F2 ghost (`ghost: []`, `badge: null` in the
+  frame today).
+
 ## Next (in order)
-3. 13:55–14:35 (squeezed by 15 min): `timescale.ts`, `pricescale.ts`, `state.ts`, `frame.ts` (+ tests) → `render/canvas.ts` + `index.ts`
-   `createChart` on a synthetic in-page feed → `demo/index.html` on localhost:8077.
-   - pricescale tests (D34): 0 bars, 1 flat bar (O=H=L=C=200.0), 50 identical flat bars → every Y finite, labels valid.
-4. **L** 14:35–15:00: `server/app.py` (contracts §4, `FEED=synthetic` default) + Dockerfile (node build stage →
+4. **L** (now → 15:00): `server/app.py` (contracts §4, `FEED=synthetic` default) + Dockerfile (node build stage →
    python) → LIST → deploy → live BTC/USD at the public URL.
    - **Upload the host Pro key first (D35): no print, no trailing newline**, from `twinchart\` in PowerShell:
      ```powershell
@@ -39,7 +49,7 @@
    fresh terminal) before recording.
 
 ## Decisions log
-D1–D14 in DECISIONS.md. Add new ones as they happen.
+D1–D48 in DECISIONS.md. Add new ones as they happen.
 
 ## Open bugs
 - none yet

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TwinChart demo</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b0e12; color: #d6dbe1; font: 13px system-ui, sans-serif; }
+    body { display: flex; flex-direction: column; }
+    header { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; }
+    header b { margin-right: 8px; }
+    button { background: #1e242c; color: #d6dbe1; border: 1px solid #333c47; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+    button.on { background: #2b6cb0; border-color: #2b6cb0; }
+    #chart { flex: 1; min-height: 240px; margin: 0 10px; }
+    footer { padding: 6px 10px; color: #8b95a1; font: 12px ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <header>
+    <b>TwinChart</b>
+    <span>synthetic feed ·</span>
+    <span id="tfs"></span>
+    <button id="stress">100× create/destroy</button>
+    <span id="stressOut"></span>
+  </header>
+  <div id="chart"></div>
+  <footer id="status"></footer>
+  <script src="../dist/twinchart.iife.js"></script>
+  <script>
+    (() => {
+      'use strict';
+      const el = document.getElementById('chart');
+      const now = Math.floor(Date.now() / 1000);
+      const start = Math.floor(now / 60) * 60 - 4320 * 60; // 3 days of 1-min bars
+
+      // Random walk history (synthetic, local only).
+      let p = 90000;
+      const bars = [];
+      for (let i = 0; i < 4320; i++) {
+        const o = p;
+        p = Math.max(1000, p + (Math.random() - 0.5) * 60);
+        bars.push({ time: start + i * 60, open: o, high: Math.max(o, p) + Math.random() * 20, low: Math.min(o, p) - Math.random() * 20, close: p });
+      }
+
+      let chart = TwinChart.createChart(el, { timeframe: 60 });
+      chart.setHistory(bars);
+      chart.setFeedStatus({ state: 'live' });
+
+      // ~1 tick per second, with a server-style seq.
+      let seq = 0;
+      setInterval(() => {
+        p = Math.max(1000, p + (Math.random() - 0.5) * 30);
+        chart.pushTick({ time: Math.floor(Date.now() / 1000), price: Math.round(p * 100) / 100, seq: ++seq });
+      }, 1000);
+
+      // Timeframe buttons.
+      const tfs = document.getElementById('tfs');
+      const tfBtns = [];
+      for (const [tf, name] of [[60, '1m'], [300, '5m'], [900, '15m'], [3600, '1h']]) {
+        const b = document.createElement('button');
+        b.textContent = name;
+        b.className = tf === 60 ? 'on' : '';
+        b.onclick = () => {
+          chart.setTimeframe(tf);
+          tfBtns.forEach((x) => (x.className = x === b ? 'on' : ''));
+        };
+        tfBtns.push(b);
+        tfs.appendChild(b);
+      }
+      let lastSwitch = '';
+      const bindEvents = (c) => c.on('timeframe', (tf, ms) => (lastSwitch = `${tf / 60}m switch ${ms.toFixed(1)} ms`));
+      bindEvents(chart);
+
+      // 100× create/destroy: every count must return to 0 (AC2).
+      document.getElementById('stress').onclick = () => {
+        const host = document.createElement('div');
+        host.style.cssText = 'position:absolute;left:-9999px;width:400px;height:300px;';
+        document.body.appendChild(host);
+        let worst = { listeners: 0, timers: 0, rafs: 0, observers: 0, bars: 0 };
+        for (let i = 0; i < 100; i++) {
+          const c = TwinChart.createChart(host);
+          c.setHistory(bars.slice(0, 500));
+          c.destroy();
+          const s = c.debugStats();
+          for (const k of Object.keys(worst)) worst[k] = Math.max(worst[k], s[k]);
+        }
+        host.remove();
+        document.getElementById('stressOut').textContent = `after destroy, max of 100: ${JSON.stringify(worst)}`;
+      };
+
+      // Status line from getState() (headless JSON).
+      setInterval(() => {
+        const s = chart.getState();
+        const d = chart.debugStats();
+        document.getElementById('status').textContent =
+          `tf ${s.tf / 60}m · bars ${s.bars} · visible ${s.visible ? s.visible.bars : 0} · live edge ${s.atLiveEdge} · ` +
+          `gaps in view ${s.gaps.length} · dup ${s.counters.duplicates} late-fixed ${s.counters.lateFixed} ` +
+          `late-dropped ${s.counters.lateDropped} · ${lastSwitch}\n` +
+          `debugStats ${JSON.stringify(d)}`;
+      }, 500);
+    })();
+  </script>
+</body>
+</html>
